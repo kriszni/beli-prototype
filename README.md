@@ -4,6 +4,31 @@ A clickable, mobile-style web prototype built for a class project on **redesigni
 
 > This is an academic prototype. It is not affiliated with or endorsed by Beli. All scores, rankings, reviews, friend activity, and hours are fabricated.
 
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center"><img src="screenshots/01-feed-map.png" width="240" alt="Feed map"><br><sub><b>Feed:</b> map landing page</sub></td>
+    <td align="center"><img src="screenshots/02-feed-sheet-expanded.png" width="240" alt="Feed sheet expanded"><br><sub><b>Feed:</b> sheet dragged up</sub></td>
+    <td align="center"><img src="screenshots/03-search-list.png" width="240" alt="Search list"><br><sub><b>Search:</b> results with distance</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="screenshots/04-search-sort-dropdown.png" width="240" alt="Sort dropdown"><br><sub><b>Search:</b> sort dropdown</sub></td>
+    <td align="center"><img src="screenshots/05-search-location-suggestions.png" width="240" alt="Location suggestions"><br><sub><b>Search:</b> nearby-area suggestions</sub></td>
+    <td align="center"><img src="screenshots/06-search-friends-score.png" width="240" alt="Friends score mode"><br><sub><b>Search:</b> Friends score mode</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="screenshots/07-search-map-zoomed-out.png" width="240" alt="Search map zoomed out"><br><sub><b>Map:</b> zoomed out (score pins only)</sub></td>
+    <td align="center"><img src="screenshots/08-search-map-zoomed-in.png" width="240" alt="Search map zoomed in"><br><sub><b>Map:</b> zoomed in (names appear)</sub></td>
+    <td align="center"><img src="screenshots/09-detail-top.png" width="240" alt="Restaurant detail"><br><sub><b>Detail:</b> map, dishes, notes</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="screenshots/10-detail-friends-reviews.png" width="240" alt="Friend reviews"><br><sub><b>Detail:</b> what your friends think</sub></td>
+    <td align="center"><img src="screenshots/11-detail-community-reviews.png" width="240" alt="Community reviews"><br><sub><b>Detail:</b> what other Beli users think</sub></td>
+    <td></td>
+  </tr>
+</table>
+
 ## Running it
 
 No build step or server needed.
