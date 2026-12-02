@@ -4,31 +4,6 @@ A clickable, mobile-style web prototype built for a class project on **redesigni
 
 > This is an academic prototype. It is not affiliated with or endorsed by Beli. All scores, rankings, reviews, friend activity, and hours are fabricated.
 
-## Screenshots
-
-<table>
-  <tr>
-    <td align="center"><img src="screenshots/01-feed-map.png" width="240" alt="Feed map"><br><sub><b>Feed:</b> map landing page</sub></td>
-    <td align="center"><img src="screenshots/02-feed-sheet-expanded.png" width="240" alt="Feed sheet expanded"><br><sub><b>Feed:</b> sheet dragged up</sub></td>
-    <td align="center"><img src="screenshots/03-search-list.png" width="240" alt="Search list"><br><sub><b>Search:</b> results with distance</sub></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="screenshots/04-search-sort-dropdown.png" width="240" alt="Sort dropdown"><br><sub><b>Search:</b> sort dropdown</sub></td>
-    <td align="center"><img src="screenshots/05-search-location-suggestions.png" width="240" alt="Location suggestions"><br><sub><b>Search:</b> nearby-area suggestions</sub></td>
-    <td align="center"><img src="screenshots/06-search-friends-score.png" width="240" alt="Friends score mode"><br><sub><b>Search:</b> Friends score mode</sub></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="screenshots/07-search-map-zoomed-out.png" width="240" alt="Search map zoomed out"><br><sub><b>Map:</b> zoomed out (score pins only)</sub></td>
-    <td align="center"><img src="screenshots/08-search-map-zoomed-in.png" width="240" alt="Search map zoomed in"><br><sub><b>Map:</b> zoomed in (names appear)</sub></td>
-    <td align="center"><img src="screenshots/09-detail-top.png" width="240" alt="Restaurant detail"><br><sub><b>Detail:</b> map, dishes, notes</sub></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="screenshots/10-detail-friends-reviews.png" width="240" alt="Friend reviews"><br><sub><b>Detail:</b> what your friends think</sub></td>
-    <td align="center"><img src="screenshots/11-detail-community-reviews.png" width="240" alt="Community reviews"><br><sub><b>Detail:</b> what other Beli users think</sub></td>
-    <td></td>
-  </tr>
-</table>
-
 ## Running it
 
 No build step or server needed.
@@ -40,30 +15,65 @@ An internet connection is required for the map tiles (OpenStreetMap), the Leafle
 
 Best viewed in a desktop browser window at least ~900px tall, since the app renders inside a phone-sized frame.
 
-## What's in the prototype
+## Key design changes
 
-**Feed (landing page)**
-- Google-Maps-style full-screen map centered on "you," with nearby spots shown as score pins
-- Draggable bottom sheet containing friend activity; drag up to expand, down to collapse
-- Tap a pin or feed item to open the restaurant page
+### Map-first landing page
 
-**Search (the focus of the redesign)**
-- Text search across name, cuisine, neighborhood, and tags
-- **Location bar** defaulting to Chicago, with autocomplete suggestions for nearby areas (Evanston, Rogers Park, Lincoln Park, etc.); changing it recomputes every distance
-- **Distance** shown on each result
-- Category chips (Restaurants, Bars, Coffee & Tea, Bakeries, Dessert)
-- **Price** and **Sort** (Top Rated / Distance / A–Z) as dropdown menus, plus an Open Now toggle
-- **General vs. Friends score toggle** that switches the score shown on every card, map pin, and detail page ("N/A" when no friend has rated a spot)
-- List / Map toggle; on the map, restaurant names appear only once zoomed in far enough to read without overlap
+<img src="screenshots/feed-map.png" align="right" width="230" alt="Feed screen: full-screen map with nearby spots and a draggable bottom sheet">
 
-**Restaurant detail page**
-- Interactive map showing the restaurant's location
-- Popular dishes photo strip
-- Collapsible "Your Notes & Photos" section
-- "What Your Friends Think" review cards (photos, notes, likes, timestamps)
-- "What Other Beli Users Think" community reviews
+The Feed opens on a Google-Maps-style full-screen map centered on "you," with nearby spots shown as score pins. Tapping a pin opens that restaurant's page. Friend activity lives in a bottom sheet you can drag up to expand and down to collapse, so the map stays the primary surface.
 
-**Lists and Profile** — lightweight supporting screens (rankings, friend-match leaderboard, profile stats).
+<br clear="right">
+
+### Location-aware search
+
+<img src="screenshots/search-location.png" align="right" width="230" alt="Search screen with the location bar open, showing nearby-area suggestions">
+
+Search results are anchored to a location, not just a query:
+
+- A **location bar** under the search box defaults to Chicago and suggests nearby areas (Evanston, Rogers Park, Lincoln Park, etc.) as you type. Changing it recomputes every distance.
+- **Distance** is shown on every result and can be used to sort.
+- **Price** and **Sort** (Top Rated / Distance / A–Z) are dropdown menus, alongside an Open Now toggle and category chips (Restaurants, Bars, Coffee & Tea, Bakeries, Dessert).
+- Text search covers name, cuisine, neighborhood, and tags.
+
+<br clear="right">
+
+### General vs. Friends scores
+
+<img src="screenshots/search-friends-score.png" align="right" width="230" alt="Search results with the Friends score toggle selected">
+
+A **General / Friends** toggle switches the score shown on every card, map pin, and restaurant page between the overall Beli score and the score from people you follow. Spots no friend has rated show "N/A" instead of a misleading number, and results re-sort by whichever score is active.
+
+<br clear="right">
+
+### Map search with zoom-aware labels
+
+<img src="screenshots/search-map-zoomed-in.png" align="right" width="200" alt="Search map zoomed in: restaurant names appear next to pins">
+<img src="screenshots/search-map-zoomed-out.png" align="right" width="200" alt="Search map zoomed out: score pins only">
+
+Search results can be viewed on a map. Showing every name at once turns into overlapping, unreadable text, so pins show only their score when zoomed out (left) and reveal restaurant names once you zoom in far enough to read them (right).
+
+<br clear="right">
+
+### Restaurant page: where it is and what to order
+
+<img src="screenshots/detail-map-dishes.png" align="right" width="230" alt="Restaurant page with an interactive map, popular dishes, and a notes section">
+
+The top of each restaurant page is an interactive map of its location instead of a static photo. Below it are a **Popular Dishes** photo strip and a collapsible **Your Notes & Photos** section.
+
+<br clear="right">
+
+### Restaurant page: friends *and* other Beli users
+
+<img src="screenshots/detail-reviews.png" align="right" width="230" alt="Restaurant page showing friend reviews with photos, followed by reviews from other Beli users">
+
+Reviews aren't limited to your friends. **What Your Friends Think** shows photo-rich review cards with notes, likes, and timestamps, and **What Other Beli Users Think** adds scored comments from the wider community, so you can still judge a place when none of your friends have been.
+
+<br clear="right">
+
+### Lists and Profile
+
+Lightweight supporting screens: rankings, a friend-match leaderboard, and profile stats.
 
 ## Project structure
 
@@ -72,6 +82,7 @@ index.html            App shell: phone frame, screens, bottom nav
 css/styles.css        All styling
 js/app.js             State, rendering, filtering/sorting, maps, bottom sheet
 data/restaurants.js   Mock dataset, neighborhoods, and helper functions
+screenshots/          Images used in this README
 ```
 
 ## About the data
