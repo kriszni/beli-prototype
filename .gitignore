@@ -1,0 +1,4 @@
+db/beli.db
+db/beli.db-journal
+__pycache__/
+.DS_Store

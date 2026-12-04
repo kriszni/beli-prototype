@@ -4,8 +4,11 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Beli Prototype — Search Redesign</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-<link rel="stylesheet" href="css/styles.css?v=11" />
+<link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
 
@@ -13,67 +16,144 @@
   <div class="notch"></div>
   <div class="status-bar">
     <span id="clock">9:41</span>
-    <span>●●●●  📶  🔋</span>
+    <span class="status-icons">●●●●  📶  🔋</span>
   </div>
 
   <div class="screen-stack">
 
-    <!-- ============ FEED SCREEN (map landing page) ============ -->
+    <!-- ============ HOME (mirrors Beli's feed) ============ -->
     <section class="screen active" id="screen-feed">
-      <div id="feed-map"></div>
-      <div class="feed-top-bar">
-        <h1>the <span class="brand">feed</span></h1>
-        <div class="header-icon-btn">🔔</div>
-      </div>
-      <button class="recenter-btn" id="recenter-btn">🎯</button>
+      <div class="feed-scroll" id="feed-scroll">
+        <header class="home-header">
+          <h1 class="wordmark">beli</h1>
+          <div class="home-icons">
+            <button class="icon-btn" aria-label="Calendar" data-icon="calendar"></button>
+            <button class="icon-btn has-badge" aria-label="Notifications"><span data-icon="bell"></span><span class="badge">1</span></button>
+            <button class="icon-btn" aria-label="Menu" data-icon="menu"></button>
+          </div>
+        </header>
 
-      <div class="bottom-sheet" id="bottom-sheet">
+        <button class="home-search" id="home-search" aria-label="Search">
+          <span data-icon="search"></span><span class="placeholder">Search restaurant, cuisine, occasion</span>
+        </button>
+
+        <div class="chip-row">
+          <button class="pill accent" id="chip-feel"><span data-icon="sliders"></span>Find by feel</button>
+          <button class="pill" id="chip-nearby"><span data-icon="nav"></span>Recs Nearby</button>
+          <button class="pill" id="chip-trending"><span data-icon="trending"></span>Trending</button>
+          <button class="pill" id="chip-friends"><span data-icon="people"></span>Friend recs</button>
+        </div>
+
+        <div class="section-head"><span class="section-label">Featured lists</span><button class="link-teal" id="see-all-lists">See all</button></div>
+        <div class="featured-row" id="featured-row"></div>
+
+        <div class="section-head"><span class="section-label">Your feed</span></div>
+        <div id="feed-list"></div>
+      </div>
+
+      <!-- Slide-up map: it starts peeking; drag the handle (or tap it) to open it, drag down to minimise it -->
+      <div class="map-sheet" id="map-sheet">
         <div class="sheet-handle-area" id="sheet-handle-area">
           <div class="sheet-handle"></div>
           <div class="sheet-title-row">
-            <span class="sheet-title">Nearby &amp; Friend Activity</span>
+            <span class="sheet-title">Recs near you</span>
             <span class="sheet-subtitle" id="sheet-subtitle"></span>
+            <button class="sheet-collapse" id="sheet-collapse" aria-label="Hide map"><span id="sheet-collapse-icon" data-icon="chevdown"></span></button>
           </div>
         </div>
-        <div class="sheet-scroll" id="feed-list"></div>
+        <div class="sheet-map-wrap">
+          <div id="feed-map"></div>
+
+          <!-- Quick search: only visible once the map is pulled up -->
+          <div class="map-tools" id="map-tools">
+            <div class="map-search">
+              <span data-icon="search"></span>
+              <input type="text" id="map-q" placeholder="Search spots on the map" autocomplete="off" />
+              <button class="map-q-clear" id="map-q-clear" aria-label="Clear search" data-icon="close"></button>
+            </div>
+            <div class="quick-chips" id="quick-chips"></div>
+          </div>
+          <button class="recenter-btn" id="recenter-btn" aria-label="Recenter" data-icon="target"></button>
+          <div class="map-results" id="map-results">
+            <div class="mr-head" id="mr-head"></div>
+            <div class="mr-scroll" id="mr-scroll"></div>
+          </div>
+        </div>
       </div>
     </section>
 
-    <!-- ============ SEARCH SCREEN ============ -->
+    <!-- ============ FEATURED LIST ============ -->
+    <section class="screen" id="screen-featured">
+      <div class="sub-header">
+        <button class="back-btn" id="featured-back" aria-label="Back" data-icon="back"></button>
+        <div class="sub-title" id="featured-title"></div>
+      </div>
+      <div class="featured-progress" id="featured-progress"></div>
+      <div class="rest-list" id="featured-items"></div>
+    </section>
+
+    <!-- ============ SEARCH ============ -->
     <section class="screen" id="screen-search">
       <div class="top-header">
         <h1>search</h1>
-        <div class="header-icon-btn">⚙️</div>
       </div>
 
       <div class="search-bar-wrap">
         <div class="search-bar">
-          <span class="icon">🔍</span>
-          <input type="text" id="search-input" placeholder="Search restaurants, cuisines, friends..." />
+          <span data-icon="search"></span>
+          <input type="text" id="search-input" placeholder="Search restaurant, cuisine, occasion" autocomplete="off" />
         </div>
       </div>
 
       <div class="location-bar-wrap">
         <div class="location-bar" id="location-bar">
-          <span class="icon">📍</span>
+          <span data-icon="pin"></span>
           <input type="text" id="location-input" autocomplete="off" />
-          <span class="chev">▾</span>
+          <span class="chev" data-icon="chevdown"></span>
         </div>
         <div class="location-suggestions" id="location-suggestions"></div>
       </div>
 
       <div class="category-row" id="category-row"></div>
 
-      <div class="filter-row">
-        <div class="filter-pill" data-filter="price">Price <span class="chev">▾</span></div>
-        <div class="filter-pill" data-filter="sort">Sort: Top Rated <span class="chev">▾</span></div>
-        <div class="filter-pill" data-filter="open">Open Now</div>
+      <!-- Find by feel: the search sliders. A slim banner, so it is easy to spot without taking over. -->
+      <button class="feel-banner nudge" id="pill-vibe" aria-expanded="false" aria-controls="vibe-panel">
+        <span class="feel-icon" data-icon="sliders"></span>
+        <span class="feel-text">
+          <span class="feel-title">Find by feel</span>
+          <span class="feel-sub" id="feel-sub">Slide for formality, price &amp; atmosphere</span>
+        </span>
+        <span class="feel-badge" id="feel-badge"></span>
+        <span class="feel-chev" data-icon="chevdown"></span>
+      </button>
+
+      <div class="vibe-panel" id="vibe-panel">
+        <div class="vibe-inner">
+          <div class="vibe-top">
+            <div class="vibe-title">What are you in the mood for?</div>
+            <button class="link-teal" id="vibe-reset">Reset</button>
+          </div>
+          <div class="chip-scroll" id="occasion-chips"></div>
+          <div id="vibe-sliders"></div>
+          <button class="more-toggle" id="vibe-more-toggle" aria-expanded="false">
+            <span class="more-title">More filters <em>optional</em></span>
+            <span class="more-summary" id="vibe-more-summary"></span>
+            <span class="more-chev" data-icon="chevdown"></span>
+          </button>
+          <div class="more-panel" id="vibe-more"><div class="more-inner" id="vibe-more-sliders"></div></div>
+          <div class="vibe-label" id="cuisine-title">Cuisine</div>
+          <div class="chip-wrap" id="cuisine-chips"></div>
+        </div>
       </div>
-      <div class="dropdown-menu" data-menu="price"></div>
+
+      <div class="filter-row">
+        <button class="pill" data-filter="sort"><span class="pill-text">Sort: Top Rated</span><span class="chev" data-icon="chevdown"></span></button>
+        <button class="pill" data-filter="open"><span class="pill-text">Open Now</span></button>
+      </div>
       <div class="dropdown-menu" data-menu="sort"></div>
 
       <div class="rating-toggle-row">
-        <span class="rating-toggle-label">Score:</span>
+        <span class="rating-toggle-label">Score</span>
         <div class="rating-toggle" id="rating-toggle">
           <button class="active" data-mode="general">General</button>
           <button data-mode="friends">Friends</button>
@@ -91,65 +171,88 @@
       <div id="map-container" style="display:none;"></div>
     </section>
 
-    <!-- ============ LISTS / LEADERBOARD SCREEN ============ -->
+    <!-- ============ YOUR LISTS ============ -->
     <section class="screen" id="screen-lists">
       <div class="top-header">
-        <h1>my <span class="brand">lists</span></h1>
-        <div class="header-icon-btn">＋</div>
-      </div>
-      <div class="tab-row">
-        <button class="active" data-tab="rankings">Rankings</button>
-        <button data-tab="leaderboard">Leaderboard</button>
+        <h1>your lists</h1>
+        <button class="icon-btn" id="lists-add-btn" aria-label="Rate a place" data-icon="plus"></button>
       </div>
       <div id="lists-content"></div>
     </section>
 
-    <!-- ============ PROFILE SCREEN ============ -->
+    <!-- ============ LEADERBOARD ============ -->
+    <section class="screen" id="screen-leaderboard">
+      <div class="top-header"><h1>leaderboard</h1></div>
+      <div class="leader-sub">How closely your taste matches your friends'</div>
+      <div id="leaderboard-content"></div>
+    </section>
+
+    <!-- ============ PROFILE ============ -->
     <section class="screen" id="screen-profile">
-      <div class="top-header">
-        <h1>profile</h1>
-        <div class="header-icon-btn">⚙️</div>
-      </div>
+      <div class="top-header"><h1>profile</h1></div>
       <div class="profile-header">
         <div class="profile-avatar">KN</div>
         <div class="profile-name">Kris N.</div>
         <div class="profile-handle">@krisn · Evanston, IL</div>
         <div class="profile-stats">
-          <div class="profile-stat"><div class="num">128</div><div class="lbl">BEEN</div></div>
-          <div class="profile-stat"><div class="num">34</div><div class="lbl">WANT TO TRY</div></div>
-          <div class="profile-stat"><div class="num">86%</div><div class="lbl">TASTE MATCH</div></div>
+          <div class="profile-stat"><div class="num" id="stat-ranked">0</div><div class="lbl">RANKED</div></div>
+          <div class="profile-stat"><div class="num" id="stat-friends">0</div><div class="lbl">FRIENDS</div></div>
+          <div class="profile-stat"><div class="num" id="stat-votes">0</div><div class="lbl">SLIDER VOTES</div></div>
         </div>
       </div>
       <div class="empty-state">Recent activity, taste profile, and playlists would appear here.</div>
+      <div class="profile-demo-tools">
+        <button class="btn-mini" id="reset-ratings">Reset demo data</button>
+        <div class="demo-note">Your ratings are saved in the local database (db/beli.db). Reset restores the starting data.</div>
+      </div>
     </section>
 
-    <!-- ============ RESTAURANT DETAIL SCREEN ============ -->
+    <!-- ============ RESTAURANT DETAIL (laid out like Beli's restaurant page) ============ -->
     <section class="screen" id="screen-detail">
-      <div style="position:relative;">
-        <button class="detail-back-btn" id="detail-back">←</button>
-        <div class="detail-hero" id="detail-map"></div>
+      <div class="detail-hero-photo">
+        <img id="detail-photo" alt="" />
+        <div class="hero-shade"></div>
+        <button class="back-btn floating" id="detail-back" aria-label="Back" data-icon="back"></button>
+        <button class="back-btn floating right" id="detail-share" aria-label="Share" data-icon="share"></button>
       </div>
       <div class="detail-body">
         <div class="detail-title-row">
-          <div>
+          <div class="detail-titles">
             <h2 id="detail-name"></h2>
             <div class="detail-meta" id="detail-meta"></div>
+            <div class="detail-status" id="detail-status"></div>
           </div>
-          <div class="detail-score" id="detail-score"></div>
+          <div class="detail-scores">
+            <div class="detail-score" id="detail-score"></div>
+            <div class="detail-score-lbl" id="detail-score-lbl">Beli score</div>
+          </div>
         </div>
+
+        <div class="action-row">
+          <button class="circle-btn primary" id="btn-rank" aria-label="Rank this place"></button>
+          <button class="circle-btn" id="btn-save" aria-label="Save to want-to-try"></button>
+          <button class="circle-btn" id="btn-recommend" aria-label="Recommend to a friend" data-icon="send"></button>
+          <button class="circle-btn" id="btn-directions" aria-label="Directions" data-icon="nav"></button>
+        </div>
+
         <div class="detail-tags" id="detail-tags"></div>
-        <div class="detail-actions">
-          <button class="btn-primary">Add to List</button>
-          <button class="btn-secondary">Been Here</button>
-        </div>
+        <div class="friends-strip" id="detail-friend-strip"></div>
+        <div id="detail-my-rating"></div>
+
+        <div class="section-title">How diners describe it</div>
+        <div class="profile-card" id="detail-profile"></div>
 
         <div class="section-title">Popular Dishes</div>
         <div class="dish-scroll" id="detail-dishes"></div>
 
+        <div class="section-title">Details</div>
+        <div class="info-card" id="detail-info"></div>
+        <div class="detail-map-card"><div id="detail-map"></div></div>
+
         <div class="notes-section">
           <div class="notes-header" id="notes-toggle">
             <div class="section-title" style="margin:0;">Your Notes &amp; Photos</div>
-            <span class="notes-chev" id="notes-chev">⌄</span>
+            <span class="notes-chev" id="notes-chev" data-icon="chevdown"></span>
           </div>
           <div class="notes-body" id="notes-body">
             <button class="add-notes-btn">＋ Add your notes and photos</button>
@@ -157,7 +260,6 @@
         </div>
 
         <div class="section-title">What Your Friends Think</div>
-        <div class="friend-search-bar"><span class="icon">🔍</span><input type="text" placeholder="Search your friends" disabled /></div>
         <div id="detail-friends"></div>
 
         <div class="section-title">What Other Beli Users Think</div>
@@ -165,19 +267,42 @@
       </div>
     </section>
 
+    <!-- ============ RATING FLOW ============ -->
+    <section class="screen" id="screen-rate">
+      <div class="sub-header">
+        <button class="back-btn" id="rate-back" aria-label="Back" data-icon="back"></button>
+        <div class="sub-title" id="rate-title">Rate a place</div>
+      </div>
+      <div class="rate-body" id="rate-body"></div>
+    </section>
+
   </div>
 
-  <div class="bottom-nav">
-    <button class="nav-btn active" data-screen="feed"><span class="icon">📰</span>Feed</button>
-    <button class="nav-btn" data-screen="search"><span class="icon">🔍</span>Search</button>
-    <button class="nav-btn add-btn" data-screen="add"><span class="icon">＋</span></button>
-    <button class="nav-btn" data-screen="lists"><span class="icon">📋</span>Lists</button>
-    <button class="nav-btn" data-screen="profile"><span class="icon">👤</span>Profile</button>
+  <nav class="bottom-nav">
+    <button class="nav-btn active" data-screen="feed"><span class="nav-icon" data-icon="feed"></span><span class="nav-label">Feed</span></button>
+    <button class="nav-btn" data-screen="lists"><span class="nav-icon" data-icon="list"></span><span class="nav-label">Your Lists</span></button>
+    <button class="nav-btn nav-center" data-screen="search"><span class="nav-plus" data-icon="plus"></span><span class="nav-label">Search</span></button>
+    <button class="nav-btn" data-screen="leaderboard"><span class="nav-icon" data-icon="trophy"></span><span class="nav-label">Leaderboard</span></button>
+    <button class="nav-btn" data-screen="profile"><span class="nav-avatar">KN</span><span class="nav-label">Profile</span></button>
+  </nav>
+
+  <div class="boot" id="boot">
+    <div class="boot-inner">
+      <div class="wordmark big">beli</div>
+      <div class="boot-msg" id="boot-msg"><span class="spinner"></span>Loading…</div>
+    </div>
   </div>
+  <div class="toast" id="toast" role="status"></div>
 </div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="data/restaurants.js?v=11"></script>
-<script src="js/app.js?v=11"></script>
+<script src="js/icons.js"></script>
+<script src="js/ranking.js"></script>
+<script src="data/reference.js"></script>
+<script src="js/api.js"></script>
+<script src="js/store.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/rating-flow.js"></script>
+<script src="js/app.js"></script>
 </body>
 </html>

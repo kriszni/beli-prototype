@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Ranking tests</title>
+<style>
+  body { font: 14px/1.5 -apple-system, "Segoe UI", sans-serif; margin: 24px; max-width: 780px; }
+  h1 { font-size: 18px; }
+  .row { padding: 2px 0; }
+  .pass::before { content: "✓ "; color: #2f8f5b; font-weight: 700; }
+  .fail::before { content: "✗ "; color: #c8503f; font-weight: 700; }
+  .fail { color: #c8503f; }
+  #summary { font-weight: 800; margin: 12px 0; }
+</style>
+</head>
+<body>
+<h1>Slider-based comparison ranking: unit tests</h1>
+<p>No build step or server: open this file in a browser. It loads <code>../js/ranking.js</code>.</p>
+<div id="summary"></div>
+<div id="out"></div>
+
+<script src="../js/ranking.js"></script>
+<script>
+const R = Ranking;
+const results = [];
+
+function test(name, fn) {
+  try { fn(); results.push({ name, ok: true }); }
+  catch (e) { results.push({ name, ok: false, msg: e.message }); }
+}
+function eq(actual, expected) {
+  const a = JSON.stringify(actual), b = JSON.stringify(expected);
+  if (a !== b) throw new Error(`expected ${b}, got ${a}`);
+}
+function near(actual, expected, eps = 1e-9) {
+  if (Math.abs(actual - expected) > eps) throw new Error(`expected ~${expected}, got ${actual}`);
+}
+const vec = (f, p, v, s, a) => ({ formality: f, price: p, vibe: v, sharing: s, adventure: a });
+const row = (id, bucket, position, v, category = "restaurant") => ({ restaurantId: id, bucket, position, vec: v, category });
+
+// Drive the step machine against a "true slot" oracle: the new place beats every
+// pool item whose index is >= trueSlot.
+function runInsertion(pool, trueSlot) {
+  let st = R.startInsertion(pool);
+  let asked = 0;
+  for (let opp = R.nextOpponent(st); opp; opp = R.nextOpponent(st)) {
+    asked++;
+    st = R.answer(st, opp.index >= trueSlot ? "new" : "existing");
+  }
+  return { state: st, asked };
+}
+
+// ---- scoreFor (unchanged scoring table) ----
+test("scoreFor liked 1 of 1 = 8.4 (alone among its similar places)", () => eq(R.scoreFor("liked", 1, 1), 8.4));
+test("scoreFor liked 1 of 2 = 8.8", () => eq(R.scoreFor("liked", 1, 2), 8.8));
+test("scoreFor liked 2 of 2 = 8.0", () => eq(R.scoreFor("liked", 2, 2), 8.0));
+test("scoreFor liked 1 of 5 = 9.3", () => eq(R.scoreFor("liked", 1, 5), 9.3));
+test("scoreFor liked 3 of 5 = 8.4", () => eq(R.scoreFor("liked", 3, 5), 8.4));
+test("scoreFor liked 5 of 5 = 7.5", () => eq(R.scoreFor("liked", 5, 5), 7.5));
+test("scoreFor liked 1 of 10 = 9.6", () => eq(R.scoreFor("liked", 1, 10), 9.6));
+test("scoreFor liked 1 of 30 = 9.9", () => eq(R.scoreFor("liked", 1, 30), 9.9));
+test("scoreFor fine 1 of 4 = 5.9", () => eq(R.scoreFor("fine", 1, 4), 5.9));
+test("scoreFor disliked 2 of 3 = 1.7", () => eq(R.scoreFor("disliked", 2, 3), 1.7));
+test("a liked place always outscores a fine one, which outscores a disliked one", () => {
+  const hi = R.scoreFor("liked", 30, 30), mid = R.scoreFor("fine", 1, 30), lo = R.scoreFor("disliked", 1, 30);
+  if (!(hi > mid && mid > lo)) throw new Error(`${hi} ${mid} ${lo}`);
+});
+
+// ---- Insertion step machine ----
+test("insert into 7-item pool, true slot 2: final index 2 after 3 comparisons", () => {
+  const { state, asked } = runInsertion(["a", "b", "c", "d", "e", "f", "g"], 2);
+  eq(R.finalIndex(state), 2); eq(asked, 3);
+});
+test("insert into empty pool needs no comparisons", () => {
+  const st = R.startInsertion([]);
+  eq(R.nextOpponent(st), null); eq(R.finalIndex(st), 0);
+});
+test("every slot of a 7-item pool is reachable in <= ceil(log2(8)) = 3 comparisons", () => {
+  for (let slot = 0; slot <= 7; slot++) {
+    const { state, asked } = runInsertion(["a", "b", "c", "d", "e", "f", "g"], slot);
+    eq(R.finalIndex(state), slot);
+    if (asked > R.estimateComparisons(7)) throw new Error(`slot ${slot} took ${asked}`);
+  }
+});
+test("skip first opponent in [a..g]: pool becomes abcefg, next opponent is e", () => {
+  let st = R.startInsertion(["a", "b", "c", "d", "e", "f", "g"]);
+  eq(R.nextOpponent(st).id, "d");
+  st = R.answer(st, "skip");
+  eq(st.pool.join(""), "abcefg"); eq(R.nextOpponent(st).id, "e"); eq(st.skipped, ["d"]);
+});
+test("skipping everything ends the insertion", () => {
+  let st = R.startInsertion(["a", "b"]);
+  st = R.answer(R.answer(st, "skip"), "skip");
+  eq(R.nextOpponent(st), null);
+});
+
+// ---- Mapping the pool slot back onto the user's whole bucket list ----
+// The pool is only the SIMILAR places; `order` also holds places that were never compared.
+test("insertionIndex: between two compared places, right after the better one", () => {
+  const order = ["a", "b", "c", "d", "e"], pool = ["b", "d"];
+  let st = R.startInsertion(pool);                // compares d first
+  eq(R.nextOpponent(st).id, "d");
+  st = R.answer(st, "new");                       // beats d
+  eq(R.nextOpponent(st).id, "b");
+  st = R.answer(st, "existing");                  // loses to b
+  eq(R.insertionIndex(order, st), 2);             // a b NEW c d e
+});
+test("insertionIndex: beat every compared place -> just before the best of them", () => {
+  const order = ["a", "b", "c", "d", "e"];
+  const { state } = runInsertion(["b", "d"], 0);
+  eq(R.insertionIndex(order, state), 1);          // a NEW b c d e
+});
+test("insertionIndex: lost to every compared place -> just after the worst of them", () => {
+  const order = ["a", "b", "c", "d", "e"];
+  const { state } = runInsertion(["b", "d"], 2);
+  eq(R.insertionIndex(order, state), 4);          // a b c d NEW e
+});
+test("insertionIndex: nothing similar -> end of the list", () => {
+  eq(R.insertionIndex(["a", "b"], R.startInsertion([])), 2);
+});
+test("insertionIndex after a skip uses only compared places", () => {
+  const order = ["a", "b", "c", "d"], pool = ["a", "c"];
+  let st = R.answer(R.startInsertion(pool), "skip");   // drops c
+  st = R.answer(st, "existing");                       // loses to a
+  eq(R.insertionIndex(order, st), 1);
+});
+
+// ---- Similarity ----
+test("distance: identical votes = 0, symmetric", () => {
+  const a = vec(.5, .5, .5, .5, .5), b = vec(.9, .2, .4, .1, .8);
+  eq(R.distance(a, a), 0); near(R.distance(a, b), R.distance(b, a));
+});
+test("formality moves 'closeness' more than menu adventurousness", () => {
+  const a = vec(.5, .5, .5, .5, .5);
+  if (!(R.distance(a, vec(.8, .5, .5, .5, .5)) > R.distance(a, vec(.5, .5, .5, .5, .8)))) throw new Error("weights not applied");
+});
+test("distance can be limited to some sliders (search)", () => {
+  const a = vec(.5, .5, .5, .5, .5), b = vec(.5, .5, .5, .5, 1);
+  eq(R.distance(a, b, ["formality", "price"]), 0);
+});
+test("matchPct: 0 distance = 100%, the similarity radius ~ 68%, far = 0%", () => {
+  eq(R.matchPct(0), 100); eq(R.matchPct(R.SIMILARITY_RADIUS), 68); eq(R.matchPct(0.7), 0);
+});
+test("similarIds: same bucket, same type, inside the radius, in list order", () => {
+  const v = vec(.7, .7, .3, .2, .4);
+  const rows = [
+    row(1, "liked", 2, vec(.72, .7, .3, .2, .4)),                 // similar, later
+    row(2, "liked", 0, vec(.68, .66, .35, .25, .4)),              // similar, earlier
+    row(3, "liked", 1, vec(.1, .05, .4, .2, .2)),                 // far away (grab & go)
+    row(4, "fine", 0, vec(.7, .7, .3, .2, .4)),                   // wrong bucket
+    row(5, "liked", 3, vec(.7, .7, .3, .2, .4), "bar"),           // wrong type
+    row(6, "liked", 4, vec(.7, .7, .3, .2, .4)),                  // the place itself
+  ];
+  eq(R.similarIds(rows, "liked", "restaurant", v, 6), [2, 1]);
+});
+
+// ---- Scores derived from slider-aware lists ----
+test("computeUserScores: similar places rank among themselves, a dissimilar one is alone (8.4)", () => {
+  const rows = [
+    row("A", "liked", 0, vec(.7, .7, .3, .2, .4)),
+    row("B", "liked", 1, vec(.72, .68, .3, .2, .4)),
+    row("C", "liked", 2, vec(.1, .05, .4, .2, .2)),               // grab & go: not a neighbour of A/B
+  ];
+  const s = R.computeUserScores(rows);
+  eq([s.A.score, s.B.score, s.C.score], [8.8, 8.0, 8.4]);
+  eq([s.A.rank, s.A.n, s.C.rank, s.C.n], [1, 2, 1, 1]);
+});
+test("the best taco counter and the best tasting menu can both score high (they never compete)", () => {
+  const rows = [row("taco", "liked", 0, vec(.1, .05, .5, .2, .3)), row("omakase", "liked", 1, vec(.97, .97, .2, .1, .8))];
+  const s = R.computeUserScores(rows);
+  eq([s.taco.score, s.omakase.score], [8.4, 8.4]);
+});
+test("a different type (bar vs restaurant) is never a neighbour", () => {
+  const same = vec(.5, .5, .5, .5, .5);
+  const s = R.computeUserScores([row("x", "liked", 0, same, "restaurant"), row("y", "liked", 1, same, "bar")]);
+  eq([s.x.n, s.y.n], [1, 1]);
+});
+test("neighbours are per sentiment bucket: liked and fine places never share a list", () => {
+  const same = vec(.5, .5, .5, .5, .5);
+  const s = R.computeUserScores([row("x", "liked", 0, same), row("y", "fine", 0, same)]);
+  eq([s.x.n, s.y.n, s.x.score, s.y.score], [1, 1, 8.4, 5.1]);
+});
+test("reordering two similar places swaps their scores", () => {
+  const v = vec(.5, .5, .5, .5, .5);
+  const a = R.computeUserScores([row("p", "liked", 0, v), row("q", "liked", 1, v)]);
+  const b = R.computeUserScores([row("q", "liked", 0, v), row("p", "liked", 1, v)]);
+  eq([a.p.score, a.q.score], [b.q.score, b.p.score]);
+});
+
+// ---- Crowd profile = categorization from all users' decisions ----
+test("crowdProfile: mean of all votes, with the prior counted as 2 votes", () => {
+  const p = R.crowdProfile(vec(.5, .5, .5, .5, .5), [vec(.7, .7, .7, .7, .7), vec(.9, .9, .9, .9, .9)]);
+  near(p.formality, (0.7 + 0.9 + 2 * 0.5) / 4);
+});
+test("crowdProfile with no votes is just the prior", () => {
+  eq(R.crowdProfile(vec(.3, .3, .3, .3, .3), []).formality, 0.3);
+});
+test("one more vote moves the profile toward that vote", () => {
+  const base = vec(.5, .5, .5, .5, .5), votes = [vec(.5, .5, .5, .5, .5)];
+  const before = R.crowdProfile(base, votes).formality;
+  const after = R.crowdProfile(base, [...votes, vec(1, 1, 1, 1, 1)]).formality;
+  if (!(after > before)) throw new Error("did not move");
+});
+test("generalScore: shrunk toward the baseline (m = 4)", () => eq(R.generalScore(8, [9, 9]), 8.3));
+test("generalScore with no ratings is the baseline", () => eq(R.generalScore(8.4, []), 8.4));
+
+// ---- recScore ----
+test("recScore([9.4, 8.6], prior 7, m 2) = 8.0", () =>
+  eq(R.recScore([{ score: 9.4, weight: 1 }, { score: 8.6, weight: 1 }], 7, 2), 8.0));
+test("recScore([], 7, 2) = 7.0", () => eq(R.recScore([], 7, 2), 7.0));
+
+// ---- Wording ----
+test("describe: slider values read as plain words", () => {
+  eq(R.describe("formality", 0.05), "Grab & go"); eq(R.describe("formality", 0.5), "Casual sit-down");
+  eq(R.describe("formality", 0.99), "Fine dining"); eq(R.describe("vibe", 0.9), "Lively & loud");
+});
+test("contextLine", () => {
+  eq(R.contextLine({ rank: 2, n: 3, bucket: "liked", category: "restaurant" }), "#2 of 3 similar places you liked");
+  eq(R.contextLine({ rank: 1, n: 1, bucket: "fine", category: "cafe" }), "#1 of 1 similar café you thought were fine");
+});
+
+// ---- order helpers ----
+test("insertId / removeId are immutable and clamp", () => {
+  const base = ["a", "b", "c"];
+  eq(R.insertId(base, "x", 1), ["a", "x", "b", "c"]);
+  eq(R.insertId(base, "c", 0), ["c", "a", "b"]);   // moving an existing id
+  eq(R.insertId(base, "x", 99), ["a", "b", "c", "x"]);
+  eq(R.removeId(base, "b"), ["a", "c"]);
+  eq(base, ["a", "b", "c"]);
+});
+
+// ---- Per-category scales ----
+test("three core sliders, two optional", () => {
+  eq(R.CORE_KEYS, ["formality", "price", "vibe"]);
+  eq(R.MORE_KEYS, ["sharing", "adventure"]);
+});
+test("dimsFor: same five keys for every category, labelled for the place", () => {
+  for (const c of ["restaurant", "bar", "cafe"]) eq(R.dimsFor(c).map((d) => d.key), R.DIM_KEYS);
+  eq(R.dimsFor("bar")[0].label, "Setting"); eq(R.dimsFor("bar")[0].low, "Dive");
+  eq(R.dimsFor("cafe")[3].label, "Sweetness");
+  eq(R.dimsFor("nonsense")[3].label, R.dimsFor("restaurant")[3].label);   // unknown -> restaurant
+});
+test("describe uses the category's words", () => {
+  eq(R.describe("formality", 0.1, "bar"), "Dive bar");
+  eq(R.describe("formality", 0.1, "cafe"), "Grab & go");
+  eq(R.describe("sharing", 0.9, "cafe"), "Dessert-forward");
+  eq(R.describe("adventure", 0.9, "bar"), "Experimental");
+  eq(R.describe("sharing", 0.9), "Communal / DIY");   // default restaurant wording
+});
+test("occasions differ per category and only use real slider keys", () => {
+  eq(Object.keys(R.occasionsFor("cafe")).includes("study"), true);
+  eq(Object.keys(R.occasionsFor("bar")).includes("cheap_pints"), true);
+  for (const c of ["restaurant", "bar", "cafe"])
+    for (const o of Object.values(R.occasionsFor(c)))
+      for (const [k, v] of Object.entries(o.targets)) { eq(R.DIM_KEYS.includes(k), true); eq(v >= 0 && v <= 1, true); }
+});
+test("bakeries and coffee shops share a category, so they are comparable only when sliders are close", () => {
+  const coffee = { formality: 0.6, price: 0.1, vibe: 0.2, sharing: 0.1, adventure: 0.3 };
+  const bakery = { formality: 0.15, price: 0.1, vibe: 0.35, sharing: 0.88, adventure: 0.27 };
+  const rows = [{ restaurantId: 1, bucket: "liked", position: 0, vec: coffee, category: "cafe" }];
+  eq(R.similarIds(rows, "liked", "cafe", bakery, 2), []);          // sweetness + setting push it out
+  eq(R.similarIds(rows, "liked", "cafe", { ...coffee, vibe: 0.3 }, 2), [1]);
+});
+
+// ---- render ----
+const failed = results.filter((r) => !r.ok);
+document.getElementById("summary").textContent = failed.length
+  ? `${failed.length} of ${results.length} failed`
+  : `All ${results.length} tests passed`;
+document.getElementById("out").innerHTML = results
+  .map((r) => `<div class="row ${r.ok ? "pass" : "fail"}">${r.name}${r.ok ? "" : ` — ${r.msg}`}</div>`)
+  .join("");
+window.__testResults = { total: results.length, failed: failed.map((f) => `${f.name}: ${f.msg}`) };
+</script>
+</body>
+</html>
