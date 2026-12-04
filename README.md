@@ -1,7 +1,7 @@
 # Redesigning Beli's discovery and ranking flow
 
 **Beli's ranking is its best idea. The path *to* a ranking (finding a place, trusting it, rating it) is where people get stuck.**
-This is a working prototype of five fixes to that path, each tied to a specific pain point I found in discovery.
+This is a working prototype of five changes to that path, each tied to a specific pain point.
 
 <p align="center"><img src="assets/board-overview.png" alt="Four phones: map-first home, public ratings and comments, sliders then similar-only ranking, photos first" width="100%"></p>
 
@@ -11,15 +11,13 @@ This is a working prototype of five fixes to that path, each tied to a specific 
 
 ## The pain points, and what I changed
 
-<p align="center"><img src="assets/board-pain-solution.png" alt="Each pain point next to the design that fixes it" width="82%"></p>
-
-| # | Pain point (from discovery) | The fix | Where |
+| # | Pain point | The fix | Where |
 |---|---|---|---|
 | 1 | Discovery is a list. *Where* things are is an afterthought. | A **map-centered "for you" home** with quick search | [§1](#1-discovery-starts-from-the-map-not-a-list) |
-| 2 | I can't see what the wider public thinks of a place. | **Public ratings and comments** under every restaurant | [§2](#2-see-what-everyone-thinks-not-just-friends) |
-| 3 | A place is forced into one category, and ranking unlike places is uncomparable. | **Multi-type places** and **similar-only comparisons** driven by sliders | [§3](#3-rating-friction-categories-and-comparing-unlike-things) |
-| 4 | Rating starts from a blank search, even though the photos are already on my phone. | **Photos first, then pick the place** | [§4a](#4-rating-friction-photos) |
-| 5 | A mis-selected photo can't be deleted once the rating is confirmed. | **Remove before, delete after, with Undo** | [§4b](#4-rating-friction-photos) |
+| 2 | Search is names and cuisines. I can't search by how a place *feels*. | **Find by vibe**: sliders and occasion shortcuts | [§2](#2-find-by-vibe) |
+| 3 | I can't see what the wider public thinks of a place. | **Public ratings and comments** under every restaurant | [§3](#3-see-what-everyone-thinks-not-just-friends) |
+| 4 | A place is forced into one category, and ranking unlike places is uncomparable. | **Multi-type places** and **similar-only comparisons** driven by sliders | [§4](#4-rating-friction-categories-and-comparing-unlike-things) |
+| 5 | Rating starts from a blank search, though the photos are already on my phone. And a mis-selected photo can't be deleted once confirmed. | **Rate from your photos** (an option), and **delete any photo, with Undo** | [§5](#5-rating-friction-photos) |
 
 Every fix is implemented, not mocked up: the data lives in SQLite, scores are computed from real rows, and an end-to-end browser test drives each flow.
 
@@ -44,7 +42,25 @@ Every fix is implemented, not mocked up: the data lives in SQLite, scores are co
 
 I first shipped the map pulled up with *no* way to search from it, and no way to put it away. Both were wrong, and both are fixed above.
 
-## 2. See what everyone thinks, not just friends
+## 2. Find by vibe
+
+**Pain point.** Search matches names and cuisines. But the question is usually "somewhere quiet to study", "a date-night place that isn't $$$$", "a cheap, loud pint". You can't ask for that.
+
+**Design.** **Find by feel** sits right under the type chips (and as a chip on the home map). Open it and:
+
+<p align="center">
+<img src="screenshots/search-sliders.png" width="200" alt="Find by feel open for cafés: Study session shortcut, Setting, Price and Atmosphere sliders">
+<img src="screenshots/search-types.png" width="200" alt="Type chips and the Find by feel banner above the results">
+</p>
+
+- **Occasion shortcuts** set a few sliders in one tap, and differ per type: *Date night / Quick bite / Special occasion* for restaurants, *Cheap pints / Fancy cocktails / Big group night* for bars, *Study session / Quick coffee / Sweet treat* for cafés.
+- **Three sliders** (Formality or Setting, Price, Atmosphere), with two more tucked under an optional **More filters**. Only sliders you touch count; the rest read "Any".
+- **Keywords** with a heading that fits the kind of place: *Cuisine* for restaurants, *Drinks & style* for bars, *Coffee, tea & treats* for cafés.
+- Each result shows a **match %** against the place's crowd profile (the same sliders everyone rates with), weak matches are hidden, and **Sort: Best match** appears.
+
+It's the same five sliders used to *rate* a place, so searching and rating speak one language.
+
+## 3. See what everyone thinks, not just friends
 
 **Pain point.** On a place's page you see friends' opinions. A place few of your friends have been to gives you almost nothing to go on.
 
@@ -58,7 +74,7 @@ I first shipped the map pulled up with *no* way to search from it, and no way to
 
 A place's profile is the mean of all users' slider votes, blended with a small editorial prior (worth two votes) so one vote can't swing it. When you rate a place, its description moves, and the result screen shows it.
 
-## 3. Rating friction: categories and comparing unlike things
+## 4. Rating friction: categories and comparing unlike things
 
 **Pain points.**
 1. *Category.* A place gets one label. A coffee shop that turns into a wine bar at night is neither "café" nor "bar", and a filter can't find it as both.
@@ -68,7 +84,6 @@ A place's profile is the mean of all users' slider votes, blended with a small e
 
 <p align="center">
 <img src="screenshots/search-types.png" width="200" alt="Bars and Cafés selected together; results show 'Café + Restaurant' badges">
-<img src="screenshots/search-sliders.png" width="200" alt="Find by feel: occasion shortcuts and sliders worded for cafés">
 </p>
 
 **Design, part two: describe the place first, then compare only what's comparable.**
@@ -86,13 +101,13 @@ A place's profile is the mean of all users' slider votes, blended with a small e
 
 Scales are worded per type, using the same five numbers: a bar's *Formality* becomes **Setting, Dive ↔ Upscale lounge**; a café's becomes **Grab & go ↔ Sit & stay**, with Sweetness and Menu scales replacing "dining style".
 
-## 4. Rating friction: photos
+## 5. Rating friction: photos
 
 **Pain points.**
-- (a) *My photos are already in the Photos app.* Rating starts from a blank search and I have to find the place again.
+- (a) *My photos are already in the Photos app.* Rating always starts from a blank search, and I have to find the place again.
 - (b) *Mis-selecting is easy, and permanent.* Photo grids are fiddly, a butt-tap picks the wrong one, and once the rating is confirmed the photo can't be deleted.
 
-**Design (a): photos first.** **Your Lists → From photos** (or *Rank a place → Start from your photos*) opens your library, then asks which place they're from, **nearest first**. The photos ride along through the sliders and comparisons and attach when you confirm.
+**Design (a): photos are now a way in, not the only way.** Rating still starts the way it always did (search for the place). New: you *can* start from **Your Lists → From photos** (or *Rank a place → Start from your photos*). It opens your library, asks which place they're from (**nearest first**), and the photos ride along and attach when you confirm.
 
 <p align="center">
 <img src="screenshots/photos-start.png" width="200" alt="Rank a place with a 'Start from your photos' drop zone">

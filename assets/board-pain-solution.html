@@ -4,44 +4,47 @@
 <style>
 *{box-sizing:border-box;margin:0}
 body{width:1500px;font-family:Inter,sans-serif;color:#14202a;background:#f5f8f9;padding:56px 60px 48px}
-h1{font-family:"DM Serif Display",serif;font-weight:400;font-size:50px;color:#1f4b5c;line-height:1.08}
-.sub{font-size:18px;color:#4a5661;margin:10px 0 30px}
-.group{font-size:13px;font-weight:800;letter-spacing:.12em;color:#8a929b;margin:26px 0 12px}
-.item{display:grid;grid-template-columns:1fr 44px 1.55fr;gap:0;align-items:center;margin-bottom:16px}
+h1{font-family:"DM Serif Display",serif;font-weight:400;font-size:62px;color:#1f4b5c;line-height:1.08}
+.sub{font-size:26px;color:#4a5661;margin:12px 0 34px}
+.group{font-size:20px;font-weight:800;letter-spacing:.12em;color:#8a929b;margin:26px 0 12px}
+.item{display:grid;grid-template-columns:1fr 48px 1.7fr;gap:0;align-items:center;margin-bottom:16px}
 .pain,.fix{border-radius:22px;padding:22px 26px}
 .pain{background:#fbeceb;display:flex;flex-direction:column;justify-content:center;padding:18px 24px}
-.pain .k{font-size:12px;font-weight:800;letter-spacing:.1em;color:#c8503f}
-.pain .t{font-size:21px;font-weight:700;margin-top:6px;line-height:1.25}
+.pain .k{font-size:18px;font-weight:800;letter-spacing:.1em;color:#c8503f}
+.pain .t{font-size:30px;font-weight:700;margin-top:6px;line-height:1.25}
 .arrow{display:grid;place-items:center;font-size:26px;color:#1f4b5c;font-weight:800}
 .fix{background:#fff;box-shadow:0 2px 14px rgba(20,32,42,.07);display:flex;gap:22px;align-items:center}
-.fix .k{font-size:12px;font-weight:800;letter-spacing:.1em;color:#2f8f5b}
-.fix .t{font-size:21px;font-weight:700;margin-top:6px;line-height:1.25}
-.fix .d{font-size:15.5px;color:#4a5661;margin-top:8px;line-height:1.5}
+.fix .k{font-size:18px;font-weight:800;letter-spacing:.1em;color:#2f8f5b}
+.fix .t{font-size:30px;font-weight:700;margin-top:6px;line-height:1.25}
+.fix .d{font-size:21px;color:#4a5661;margin-top:8px;line-height:1.4}
 .fix .txt{flex:1}
 .shots{display:flex;gap:12px;flex:none}
-.shot{width:150px;height:214px;border-radius:20px;overflow:hidden;box-shadow:0 6px 18px rgba(20,32,42,.18);background:#101820}
+.shot{width:170px;height:244px;border-radius:20px;overflow:hidden;box-shadow:0 6px 18px rgba(20,32,42,.18);background:#101820}
 .shot img{width:100%;display:block}
-.foot{margin-top:22px;font-size:14px;color:#8a929b}
+.foot{margin-top:22px;font-size:20px;color:#8a929b}
 </style></head><body>
 <h1>The pain points, and what I changed</h1>
-<div class="sub">Each row is something that gets in the way when discovering or ranking restaurants in Beli today, next to the design that fixes it. Interactive prototype, not affiliated with Beli.</div>
+<div class="sub">Pain points when finding and rating restaurants, and the design for each. Concept, not affiliated with Beli.</div>
 
 <div class="group">DISCOVERY</div>
 <div class="item"><div class="pain"><div class="k">PAIN POINT</div><div class="t">The feed is a list. Where things are is an afterthought.</div></div><div class="arrow">→</div>
-<div class="fix"><div class="txt"><div class="k">SOLUTION</div><div class="t">A map-centered "for you" home</div><div class="d">The map peeks up from the bottom of home. Pull it up for quick chips (open now, coffee, date night) and a strip of what's near you; push it down when you don't need it.</div></div><div class="shots"><div class="shot"><img src="../screenshots/home.png"></div><div class="shot"><img src="../screenshots/home-map-quick.png"></div></div></div></div>
+<div class="fix"><div class="txt"><div class="k">SOLUTION</div><div class="t">A map-centered "for you" home</div><div class="d">The map peeks up from the feed. Pull it up for quick chips and nearby places; push it down when you don't need it.</div></div><div class="shots"><div class="shot"><img src="../screenshots/home.png"></div><div class="shot"><img src="../screenshots/home-map-quick.png"></div></div></div></div>
 <div class="item"><div class="pain"><div class="k">PAIN POINT</div><div class="t">I can't see what the wider public thinks of a place.</div></div><div class="arrow">→</div>
-<div class="fix"><div class="txt"><div class="k">SOLUTION</div><div class="t">Public ratings &amp; comments under every restaurant</div><div class="d">Friends first, then "What Other Beli Users Think": score, comment and time from the community. Plus how diners describe the place on the same sliders you rate with.</div></div><div class="shots"><div class="shot"><img src="../screenshots/detail-profile.png"></div><div class="shot"><img src="../screenshots/detail-reviews.png"></div></div></div></div>
+<div class="fix"><div class="txt"><div class="k">SOLUTION</div><div class="t">Public ratings &amp; comments under every restaurant</div><div class="d">Friends first, then what other Beli users scored and said, plus how diners describe the place.</div></div><div class="shots"><div class="shot"><img src="../screenshots/detail-profile.png"></div><div class="shot"><img src="../screenshots/detail-reviews.png"></div></div></div></div>
+
+<div class="item"><div class="pain"><div class="k">PAIN POINT</div><div class="t">Search is names and cuisines. I can't search by how a place feels.</div></div><div class="arrow">→</div>
+<div class="fix"><div class="txt"><div class="k">SOLUTION</div><div class="t">Find by vibe: sliders and occasions</div><div class="d">Slide formality, price and noise, or tap Study session or Date night. Results show a match %.</div></div><div class="shots"><div class="shot"><img src="../screenshots/search-sliders.png"></div></div></div></div>
 
 <div class="group">RATING FRICTION · CATEGORIES</div>
 <div class="item"><div class="pain"><div class="k">PAIN POINT</div><div class="t">A place is forced into one category. A café that's also a wine bar fits neither.</div></div><div class="arrow">→</div>
-<div class="fix"><div class="txt"><div class="k">SOLUTION</div><div class="t">Multi-select types, on search and on places</div><div class="d">Turn on Restaurants + Cafés together. Places can be several things, and are compared against any type they belong to.</div></div><div class="shots"><div class="shot"><img src="../screenshots/search-types.png"></div></div></div></div>
+<div class="fix"><div class="txt"><div class="k">SOLUTION</div><div class="t">Multi-select types, on search and on places</div><div class="d">Turn on Restaurants + Cafés together. A place can be several things.</div></div><div class="shots"><div class="shot"><img src="../screenshots/search-types.png"></div></div></div></div>
 <div class="item"><div class="pain"><div class="k">PAIN POINT</div><div class="t">Ranking a taqueria against a tasting menu is uncomparable.</div></div><div class="arrow">→</div>
-<div class="fix"><div class="txt"><div class="k">SOLUTION</div><div class="t">Sliders first, then similar-only head-to-heads</div><div class="d">Describe the place (formality, price, vibe). You're only asked to compare against places you've ranked that feel alike, with "Too different to compare" as an escape hatch.</div></div><div class="shots"><div class="shot"><img src="../screenshots/rate-sliders.png"></div><div class="shot"><img src="../screenshots/rate-compare.png"></div></div></div></div>
+<div class="fix"><div class="txt"><div class="k">SOLUTION</div><div class="t">Sliders first, then similar-only head-to-heads</div><div class="d">Describe the place, then compare only against places that feel alike. "Too different" is one tap.</div></div><div class="shots"><div class="shot"><img src="../screenshots/rate-sliders.png"></div><div class="shot"><img src="../screenshots/rate-compare.png"></div></div></div></div>
 
 <div class="group">RATING FRICTION · PHOTOS</div>
-<div class="item"><div class="pain"><div class="k">PAIN POINT</div><div class="t">My photos are in the Photos app. Rating starts from a blank search.</div></div><div class="arrow">→</div>
-<div class="fix"><div class="txt"><div class="k">SOLUTION</div><div class="t">Start from photos, then pick the place</div><div class="d">Choose pictures from your library, see the nearest places first, rank it. Photos attach once you confirm.</div></div><div class="shots"><div class="shot"><img src="../screenshots/photos-start.png"></div><div class="shot"><img src="../screenshots/photos-pick-place.png"></div></div></div></div>
+<div class="item"><div class="pain"><div class="k">PAIN POINT</div><div class="t">My photos are in the Photos app, but rating starts from a blank search.</div></div><div class="arrow">→</div>
+<div class="fix"><div class="txt"><div class="k">SOLUTION</div><div class="t">Rate from your photos, if you want to</div><div class="d">An option, not a requirement: pick pictures from your library, then choose the place (nearest first).</div></div><div class="shots"><div class="shot"><img src="../screenshots/photos-start.png"></div><div class="shot"><img src="../screenshots/photos-pick-place.png"></div></div></div></div>
 <div class="item"><div class="pain"><div class="k">PAIN POINT</div><div class="t">A mis-selected photo can't be deleted once the rating is confirmed.</div></div><div class="arrow">→</div>
-<div class="fix"><div class="txt"><div class="k">SOLUTION</div><div class="t">Remove before, delete after, with Undo</div><div class="d">✕ on every thumbnail while choosing, and on "Your Photos" on the place page forever after. A short Undo window covers fat-finger taps.</div></div><div class="shots"><div class="shot"><img src="../screenshots/photos-delete.png"></div></div></div></div>
-<div class="foot">Plain HTML/CSS/JS front end · Python + SQLite back end · github.com/kriszni/beli-prototype</div>
+<div class="fix"><div class="txt"><div class="k">SOLUTION</div><div class="t">Remove before, delete after, with Undo</div><div class="d">✕ on every photo, before and after you confirm. Undo covers fat-finger taps.</div></div><div class="shots"><div class="shot"><img src="../screenshots/photos-delete.png"></div></div></div></div>
+<div class="foot">github.com/kriszni/beli-prototype</div>
 </body></html>
