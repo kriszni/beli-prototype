@@ -18,9 +18,14 @@ API (all JSON)
     PUT    /api/rating               rate / re-rate a place (sentiment, slider votes, list order)
     DELETE /api/rating/<restaurantId>
     PUT    /api/order                reorder one sentiment list
+    POST   /api/photo                upload one photo (resized data URL), optionally tied to a place
+    POST   /api/photos/attach        tie already-uploaded photos to a place
+    GET    /api/photo/<id>           the image bytes
+    DELETE /api/photo/<id>           remove a photo (also after the rating was confirmed)
     POST   /api/reset                restore the seed data
 """
 import argparse
+import base64
 import json
 import os
 import re
@@ -34,7 +39,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(ROOT, "db"))
 import seed  # noqa: E402
 
-DB_PATH = os.path.join(ROOT, "db", "beli.db")
+DB_PATH = os.environ.get("BELI_DB") or os.path.join(ROOT, "db", "beli.db")
 ME = 1
 BUCKETS = ("liked", "fine", "disliked")
 DIMS = seed.DIMS
@@ -51,7 +56,7 @@ def bootstrap():
         restaurants = []
         for r in conn.execute("SELECT * FROM restaurants ORDER BY id"):
             restaurants.append({
-                "id": r["id"], "name": r["name"], "category": r["category"],
+                "id": r["id"], "name": r["name"], "category": r["category"], "categories": json.loads(r["categories"]),
                 "cuisine": json.loads(r["cuisine"]), "keywords": json.loads(r["keywords"]),
                 "neighborhood": r["neighborhood"], "address": r["address"], "lat": r["lat"], "lng": r["lng"],
                 "price": r["price"], "baseScore": r["base_score"], "recCount": r["rec_count"],
@@ -74,12 +79,17 @@ def bootstrap():
              "text": p["text"], "withText": p["with_text"], "minutesAgo": p["minutes_ago"], "likes": p["likes"]}
             for p in conn.execute("SELECT * FROM feed_posts ORDER BY minutes_ago")
         ]
+        photos = [
+            {"id": p["id"], "restaurantId": p["restaurant_id"], "createdAt": p["created_at"],
+             "url": f"/api/photo/{p['id']}"}
+            for p in conn.execute("SELECT id, restaurant_id, created_at FROM photos WHERE user_id = ? ORDER BY id", (ME,))
+        ]
         featured = [
             {"id": f["id"], "title": f["title"], "restaurantIds": json.loads(f["restaurant_ids"])}
             for f in conn.execute("SELECT * FROM featured_lists ORDER BY id")
         ]
         return {"meId": ME, "users": users, "restaurants": restaurants, "ratings": ratings,
-                "feedPosts": feed, "featuredLists": featured}
+                "feedPosts": feed, "featuredLists": featured, "photos": photos}
     finally:
         conn.close()
 
@@ -141,6 +151,59 @@ def delete_rating(rid):
         conn.close()
 
 
+MAX_PHOTO_BYTES = 4 * 1024 * 1024
+
+
+def add_photo(body):
+    """Store one photo (a data: URL the browser already resized) for the signed-in user.
+
+    restaurantId may be null: photos picked first and matched to a place afterwards.
+    """
+    m = re.fullmatch(r"data:(image/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)", body.get("dataUrl", ""))
+    if not m:
+        raise ValueError("expected a base64 jpeg/png/webp data URL")
+    raw = base64.b64decode(m.group(2))
+    if len(raw) > MAX_PHOTO_BYTES:
+        raise ValueError("photo too large")
+    rid = body.get("restaurantId")
+    conn = db()
+    try:
+        if rid is not None and not conn.execute("SELECT 1 FROM restaurants WHERE id = ?", (int(rid),)).fetchone():
+            raise ValueError("unknown restaurant")
+        cur = conn.execute(
+            "INSERT INTO photos (user_id, restaurant_id, mime, data, created_at) VALUES (?,?,?,?,?)",
+            (ME, None if rid is None else int(rid), m.group(1), raw, int(time.time())),
+        )
+        conn.commit()
+        return {"id": cur.lastrowid, "url": f"/api/photo/{cur.lastrowid}", "restaurantId": rid}
+    finally:
+        conn.close()
+
+
+def attach_photos(body):
+    """Move already-uploaded photos onto a restaurant (the "photos first, then pick the place" flow)."""
+    rid = int(body["restaurantId"])
+    ids = [int(x) for x in body["photoIds"]]
+    conn = db()
+    try:
+        if not conn.execute("SELECT 1 FROM restaurants WHERE id = ?", (rid,)).fetchone():
+            raise ValueError("unknown restaurant")
+        for pid in ids:
+            conn.execute("UPDATE photos SET restaurant_id = ? WHERE id = ? AND user_id = ?", (rid, pid, ME))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def delete_photo(pid):
+    conn = db()
+    try:
+        conn.execute("DELETE FROM photos WHERE id = ? AND user_id = ?", (pid, ME))
+        conn.commit()
+    finally:
+        conn.close()
+
+
 def put_order(body):
     bucket = body["bucket"]
     if bucket not in BUCKETS:
@@ -186,10 +249,27 @@ class Handler(SimpleHTTPRequestHandler):
         except (ValueError, KeyError, TypeError, sqlite3.Error) as e:
             self._json({"error": str(e)}, HTTPStatus.BAD_REQUEST)
 
+    def _photo(self, pid):
+        conn = db()
+        try:
+            row = conn.execute("SELECT mime, data FROM photos WHERE id = ?", (pid,)).fetchone()
+        finally:
+            conn.close()
+        if not row:
+            return self.send_error(HTTPStatus.NOT_FOUND)
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", row["mime"])
+        self.send_header("Content-Length", str(len(row["data"])))
+        self.end_headers()
+        self.wfile.write(row["data"])
+
     def do_GET(self):
         path = self.path.split("?")[0]
         if path == "/api/bootstrap":
             return self._api(bootstrap)
+        m = re.fullmatch(r"/api/photo/(\d+)", path)
+        if m:
+            return self._photo(int(m.group(1)))
         # Keep the database and server code out of the static file space.
         if path.startswith("/db/") or path in ("/server.py",) or path.startswith("/.git"):
             return self.send_error(HTTPStatus.NOT_FOUND)
@@ -204,15 +284,38 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_error(HTTPStatus.NOT_FOUND)
 
     def do_DELETE(self):
-        m = re.fullmatch(r"/api/rating/(\d+)", self.path.split("?")[0])
+        path = self.path.split("?")[0]
+        m = re.fullmatch(r"/api/rating/(\d+)", path)
         if m:
             return self._api(lambda: delete_rating(int(m.group(1))))
+        m = re.fullmatch(r"/api/photo/(\d+)", path)
+        if m:
+            return self._api(lambda: delete_photo(int(m.group(1))))
         self.send_error(HTTPStatus.NOT_FOUND)
 
     def do_POST(self):
-        if self.path.split("?")[0] == "/api/reset":
+        path = self.path.split("?")[0]
+        if path == "/api/reset":
             return self._api(lambda: seed.reset(DB_PATH))
+        if path == "/api/photo":
+            return self._api(lambda: add_photo(self._body()))
+        if path == "/api/photos/attach":
+            return self._api(lambda: attach_photos(self._body()))
         self.send_error(HTTPStatus.NOT_FOUND)
+
+
+def schema_current():
+    """False when an older database file is missing tables/columns this version needs."""
+    try:
+        conn = db()
+        try:
+            cols = [c["name"] for c in conn.execute("PRAGMA table_info(restaurants)")]
+            tables = {t["name"] for t in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            return "categories" in cols and "photos" in tables
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return False
 
 
 def main():
@@ -220,7 +323,7 @@ def main():
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--reset", action="store_true", help="rebuild the database from the seed")
     args = ap.parse_args()
-    if args.reset or not os.path.exists(DB_PATH):
+    if args.reset or not os.path.exists(DB_PATH) or not schema_current():
         seed.reset(DB_PATH)
         print("Seeded", os.path.relpath(DB_PATH, ROOT))
     srv = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)

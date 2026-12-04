@@ -53,12 +53,20 @@ const Sliders = {
 
 // ---------- Toast ----------
 let toastTimer = null;
-function toast(msg) {
+// toast("Saved") or toast("Photo removed", { label: "Undo", onClick }) (stays a little longer).
+function toast(msg, action) {
   const el = document.getElementById("toast");
   el.textContent = msg;
+  el.classList.toggle("has-action", !!action);
+  if (action) {
+    const b = document.createElement("button");
+    b.className = "toast-action"; b.textContent = action.label;
+    b.addEventListener("click", () => { clearTimeout(toastTimer); el.classList.remove("show"); action.onClick(); });
+    el.appendChild(b);
+  }
   el.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove("show"), 2400);
+  toastTimer = setTimeout(() => el.classList.remove("show"), action ? 5000 : 2400);
 }
 
 // ---------- Number count-up (result score) ----------

@@ -32,7 +32,7 @@ CREATE TABLE users (
 );
 CREATE TABLE restaurants (
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, category TEXT NOT NULL,
-  cuisine TEXT NOT NULL, keywords TEXT NOT NULL, neighborhood TEXT,
+  categories TEXT NOT NULL, cuisine TEXT NOT NULL, keywords TEXT NOT NULL, neighborhood TEXT,
   address TEXT, lat REAL, lng REAL, price INTEGER, base_score REAL,
   rec_count INTEGER, tags TEXT, open_now INTEGER, closes_at TEXT, image TEXT,
   base_formality REAL, base_price REAL, base_vibe REAL, base_sharing REAL, base_adventure REAL
@@ -53,6 +53,12 @@ CREATE TABLE feed_posts (
   label TEXT NOT NULL, text TEXT NOT NULL, with_text TEXT NOT NULL DEFAULT '',
   minutes_ago INTEGER NOT NULL, likes INTEGER NOT NULL
 );
+CREATE TABLE photos (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id),
+  restaurant_id INTEGER REFERENCES restaurants(id), mime TEXT NOT NULL, data BLOB NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX photos_by_restaurant ON photos(restaurant_id);
 CREATE TABLE featured_lists (
   id INTEGER PRIMARY KEY, title TEXT NOT NULL, restaurant_ids TEXT NOT NULL
 );
@@ -131,9 +137,38 @@ KEYWORD_RULES = {
 }
 
 
+# Places that are genuinely more than one thing. `category` stays the primary one (it decides
+# the slider wording); `categories` lists every type the place shows up under in search and
+# every type whose neighbours it can be compared with.
+EXTRA_CATEGORIES = {
+    1: ["bar"],          # Found Kitchen & Social House: dinner and drinks
+    7: ["restaurant"],   # Smylie Brothers brewery with a full menu
+    8: ["restaurant"],   # Peckish Pig gastropub
+    10: ["cafe"],        # Curt's Cafe: diner that is also a coffee-and-pie stop
+    14: ["bar"],         # Symmetry Coffee & Wine
+    15: ["restaurant"],  # Bat 17 sports bar
+    16: ["bar"],         # Tapas Barcelona (sangria, vermouth)
+    19: ["restaurant"],  # Hewn Bakery serves brunch
+    25: ["bar"],         # Found Study: coffee by day, wine by night
+    30: ["cafe"],        # Zao Asian Cafe
+    38: ["bar"],         # The Purple Pig (wine list)
+    39: ["cafe"],        # Lou Mitchell's: breakfast + coffee counter
+    52: ["bar"],         # Moonlit Dessert Lounge
+    56: ["cafe"],        # Vine & Vinyl: wine bar + coffee in the daytime
+}
+
+
+def categories_for(r):
+    return [r["category"]] + [c for c in EXTRA_CATEGORIES.get(r["id"], []) if c != r["category"]]
+
+
 def keywords_for(r):
     t = " ".join(r["cuisine"] + r["tags"] + [r["name"]]).lower()
-    kws = [k for k, pat in KEYWORD_RULES[r["category"]] if re.search(pat, t)]
+    kws = []
+    for cat in categories_for(r):
+        for k, pat in KEYWORD_RULES[cat]:
+            if re.search(pat, t) and k not in kws:
+                kws.append(k)
     return kws or ["American" if r["category"] == "restaurant" else "Other"]
 
 
@@ -251,8 +286,8 @@ def reset(path):
     for r in restaurants:
         base[r["id"]] = base_profile(r)
         conn.execute(
-            "INSERT INTO restaurants VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            (r["id"], r["name"], r["category"], json.dumps(r["cuisine"]), json.dumps(keywords_for(r)), r["neighborhood"],
+            "INSERT INTO restaurants VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (r["id"], r["name"], r["category"], json.dumps(categories_for(r)), json.dumps(r["cuisine"]), json.dumps(keywords_for(r)), r["neighborhood"],
              r["address"], r["lat"], r["lng"], r["price"], r["score"], r["recCount"], json.dumps(r["tags"]),
              int(r["openNow"]), r["closesAt"], r["image"], *base[r["id"]]),
         )

@@ -1,7 +1,7 @@
 // ===================== State =====================
 const state = {
   screen: "feed",
-  activeCategory: null, // search: null = all types
+  categories: new Set(), // search: type chips, several can be on at once; empty = all types
   query: "",
   openOnly: false,
   sort: "score", // score | match | trending | distance | name
@@ -267,9 +267,9 @@ const hasKw = (r, ...ks) => r.keywords.some((k) => ks.includes(k));
 const QUICK_CHIPS = [
   { id: "open", label: "Open now", test: (r) => r.openNow },
   { id: "top", label: "Top rated", test: (r) => (getDisplayScore(r) ?? 0) >= 8.5 },
-  { id: "restaurant", label: "Restaurants", group: "cat", test: (r) => r.category === "restaurant" },
-  { id: "bar", label: "Bars", group: "cat", test: (r) => r.category === "bar" },
-  { id: "cafe", label: "Cafés & sweets", group: "cat", test: (r) => r.category === "cafe" },
+  { id: "restaurant", label: "Restaurants", group: "cat", test: (r) => r.categories.includes("restaurant") },
+  { id: "bar", label: "Bars", group: "cat", test: (r) => r.categories.includes("bar") },
+  { id: "cafe", label: "Cafés & sweets", group: "cat", test: (r) => r.categories.includes("cafe") },
   { id: "cheap", label: "Cheap eats", test: (r) => r.price === 1 },
   { id: "date", label: "Date night", test: (r) => r.tags.includes("Date Night") },
   { id: "coffee", label: "Coffee", test: (r) => hasKw(r, "Coffee") },
@@ -282,13 +282,19 @@ const QUICK_CHIPS = [
 
 // What the map (and its card strip) shows: the 14 nearest by default, or everything that
 // matches the search text and chips (up to 40), nearest first (best score first for "Top rated").
+// Type chips are "any of" (Restaurants + Cafés = places that are either); the others narrow further.
+function matchesQuick(r, active) {
+  const types = active.filter((c) => c.group === "cat");
+  return (!types.length || types.some((c) => c.test(r))) && active.filter((c) => !c.group).every((c) => c.test(r));
+}
+
 function mapResults() {
   const q = state.quick.q.trim().toLowerCase();
   const active = QUICK_CHIPS.filter((c) => state.quick.on.has(c.id));
   const filtering = !!q || active.length > 0;
   const all = RESTAURANTS
     .filter((r) => (!q || (r.name + " " + r.cuisine.join(" ") + " " + r.keywords.join(" ") + " " + r.neighborhood + " " + r.tags.join(" ")).toLowerCase().includes(q))
-      && active.every((c) => c.test(r)))
+      && matchesQuick(r, active))
     .map((r) => ({ ...r, _distance: distanceFor(r) }));
   all.sort(state.quick.on.has("top") ? (a, b) => (getDisplayScore(b) ?? -1) - (getDisplayScore(a) ?? -1) : (a, b) => a._distance - b._distance);
   return { list: all.slice(0, filtering ? PIN_CAP : 14), total: all.length, filtering };
@@ -303,10 +309,7 @@ function renderQuickChips() {
   el.querySelectorAll("[data-qc]").forEach((chip) => chip.addEventListener("click", () => {
     const c = QUICK_CHIPS.find((x) => x.id === chip.dataset.qc);
     if (state.quick.on.has(c.id)) state.quick.on.delete(c.id);
-    else {
-      if (c.group) QUICK_CHIPS.filter((x) => x.group === c.group).forEach((x) => state.quick.on.delete(x.id)); // one type at a time
-      state.quick.on.add(c.id);
-    }
+    else state.quick.on.add(c.id);
     renderQuickChips();
     onQuickChange();
   }));
@@ -492,13 +495,19 @@ document.addEventListener("click", (e) => {
 function renderCategoryRow() {
   const row = document.getElementById("category-row");
   const chips = [{ key: null, label: "All", icon: "🍴" }, ...Object.entries(CATEGORY_META).map(([key, m]) => ({ key, label: m.label, icon: m.icon }))];
+  const isOn = (c) => (c.key ? state.categories.has(c.key) : state.categories.size === 0);
   row.innerHTML = chips.map((c) => `
-    <button class="category-chip ${state.activeCategory === c.key ? "active" : ""}" data-key="${c.key ?? ""}">
+    <button class="category-chip ${isOn(c) ? "active" : ""}" data-key="${c.key ?? ""}" aria-pressed="${isOn(c)}">
       <span class="circle">${c.icon}</span><span class="label">${c.label}</span>
     </button>`).join("");
   row.querySelectorAll(".category-chip").forEach((chip) =>
     chip.addEventListener("click", () => {
-      state.activeCategory = chip.dataset.key || null;
+      // Tap several to see places that are any of them (a café that is also a wine bar);
+      // "All" clears the selection.
+      const key = chip.dataset.key;
+      if (!key) state.categories.clear();
+      else if (state.categories.has(key)) state.categories.delete(key);
+      else state.categories.add(key);
       renderCategoryRow();
       // The sliders, occasions and keyword chips are worded for the kind of place.
       if (state.occasion && !(state.occasion in Ranking.occasionsFor(vibeCategory()))) state.occasion = null;
@@ -572,7 +581,9 @@ document.addEventListener("click", closeAllDropdowns);
 // ===================== Search: find by feel (sliders) =====================
 // Sliders read differently per kind of place (a bar's "Setting" runs dive -> upscale, a
 // café's runs grab & go -> sit & stay), so they follow the selected type chip.
-const vibeCategory = () => state.activeCategory || "restaurant";
+// With several types selected the sliders follow the first one (in chip order).
+const vibeCategory = () => Object.keys(CATEGORY_META).find((c) => state.categories.has(c)) || "restaurant";
+const inSelectedTypes = (r) => !state.categories.size || r.categories.some((c) => state.categories.has(c));
 
 function toggleVibePanel(force) {
   state.vibeOpen = force != null ? force : !state.vibeOpen;
@@ -651,13 +662,13 @@ function syncVibeUI() {
 
 // Keywords: cuisines for restaurants, drink words for bars, treat words for cafés.
 function renderCuisineChips() {
-  const pool = RESTAURANTS.filter((r) => !state.activeCategory || r.category === state.activeCategory);
+  const pool = RESTAURANTS.filter(inSelectedTypes);
   const counts = {};
   pool.forEach((r) => r.keywords.forEach((k) => (counts[k] = (counts[k] || 0) + 1)));
   let words = Object.keys(counts).sort((a, b) => counts[b] - counts[a] || a.localeCompare(b));
-  if (!state.activeCategory) words = words.slice(0, 14); // across everything, just the most common
+  if (!state.categories.size) words = words.slice(0, 14); // across everything, just the most common
   for (const k of [...state.cuisines]) if (!words.includes(k)) state.cuisines.delete(k);
-  document.getElementById("cuisine-title").textContent = KEYWORD_SECTION[state.activeCategory || "all"].title;
+  document.getElementById("cuisine-title").textContent = KEYWORD_SECTION[state.categories.size === 1 ? vibeCategory() : "all"].title;
   const el = document.getElementById("cuisine-chips");
   el.innerHTML = words.map((k) => `<button class="chip ${state.cuisines.has(k) ? "active" : ""}" data-family="${k}">${k}</button>`).join("");
   el.querySelectorAll(".chip").forEach((chip) =>
@@ -734,7 +745,7 @@ function setView(view) {
 // ===================== Search: filtering / sorting =====================
 function getFilteredResults() {
   let results = RESTAURANTS.slice();
-  if (state.activeCategory) results = results.filter((r) => r.category === state.activeCategory);
+  results = results.filter(inSelectedTypes);
   if (state.query) {
     results = results.filter((r) =>
       (r.name + " " + r.cuisine.join(" ") + " " + r.keywords.join(" ") + " " + r.neighborhood + " " + r.tags.join(" ")).toLowerCase().includes(state.query));
@@ -791,7 +802,7 @@ function renderCard(r, i = 0) {
       <img src="${r.image}" alt="${r.name}" loading="lazy" onerror="this.onerror=null;this.src=fallbackImage('${r.category}')" />
       <div class="rest-card-body">
         <div class="rest-card-top">
-          <div class="rest-name">${r.name}</div>
+          <div class="rest-name">${r.name}${r.categories.length > 1 ? `<span class="type-badge">${r.categories.map((c) => CATEGORY_ONE[c]).join(" + ")}</span>` : ""}</div>
           ${scoreBadgeHTML(r, "score-badge")}
         </div>
         <div class="rest-meta-row">
@@ -850,7 +861,8 @@ function openDetail(id) {
   photo.onerror = () => { photo.onerror = null; photo.src = fallbackImage(r.category); };
   photo.src = r.image;
   document.getElementById("detail-name").textContent = r.name;
-  document.getElementById("detail-meta").textContent = `${r.cuisine.join(", ")} · ${"$".repeat(r.price)} · ${r.neighborhood}`;
+  const kinds = r.categories.length > 1 ? `${r.categories.map((c) => CATEGORY_ONE[c]).join(" + ")} · ` : "";
+  document.getElementById("detail-meta").textContent = `${kinds}${r.cuisine.join(", ")} · ${"$".repeat(r.price)} · ${r.neighborhood}`;
   document.getElementById("detail-status").innerHTML =
     `<span class="${r.openNow ? "open-dot" : "closed-dot"}">●</span> ${r.openNow ? `Open until ${r.closesAt}` : "Closed now"} · ${formatDistance(distanceFor(r))}`;
   const scoreEl = document.getElementById("detail-score");
@@ -865,6 +877,7 @@ function openDetail(id) {
   renderMyRating(r);
   renderProfileCard(r);
   renderDishes(r);
+  renderMyPhotos(r);
   renderInfoCard(r);
   resetNotesSection();
   renderFriendReviews(r);
@@ -959,10 +972,30 @@ function renderDishes(r) {
     .map((src) => `<img class="dish-photo" src="${src}" alt="Dish at ${r.name}" onerror="this.onerror=null;this.src=fallbackImage('${r.category}')" />`).join("");
 }
 
-// ---- Your notes & photos ----
+// ---- Your photos: add more, or delete any of them (also after the rating was confirmed) ----
+function renderMyPhotos(r) {
+  const mine = Store.photosFor(r.id);
+  const grid = document.getElementById("my-photos");
+  grid.innerHTML = Photos.gridHTML(mine, "saved", { addTile: true });
+  document.getElementById("notes-count").textContent = mine.length ? mine.length : "";
+  document.getElementById("my-photos-hint").style.display = mine.length ? "" : "none";
+  grid.querySelector(".photo-input").addEventListener("change", async (e) => {
+    const added = await Photos.fromFiles(e.target.files);
+    if (!added.length) return toast("Pick an image file");
+    try { await Store.addPhotos(r.id, added.map((p) => p.dataUrl)); }
+    catch (err) { toast("Couldn't save: " + err.message); }
+    if (state.detailId === r.id) renderMyPhotos(r);
+  });
+  grid.querySelectorAll(".photo-x[data-saved]").forEach((x) => x.addEventListener("click", () => {
+    const undo = Store.removePhotoWithUndo(Number(x.dataset.saved), () => state.detailId === r.id && renderMyPhotos(r));
+    if (undo) toast("Photo deleted", { label: "Undo", onClick: undo.undo });
+  }));
+}
+
 function resetNotesSection() {
-  document.getElementById("notes-body").classList.remove("open");
-  document.getElementById("notes-chev").classList.remove("open");
+  const has = state.detailId != null && Store.photosFor(state.detailId).length > 0;
+  document.getElementById("notes-body").classList.toggle("open", has);
+  document.getElementById("notes-chev").classList.toggle("open", has);
 }
 document.getElementById("notes-toggle").addEventListener("click", () => {
   document.getElementById("notes-body").classList.toggle("open");

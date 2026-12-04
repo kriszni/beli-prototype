@@ -38,6 +38,7 @@ const rateFlow = {
   skips: 0,
   hintDismissed: false,
   result: null,
+  photos: [], // chosen from the library, uploaded once the rating is confirmed: [{ key, dataUrl }]
 };
 
 const scoreText = (v) => (v == null ? "N/A" : v.toFixed(1));
@@ -73,14 +74,17 @@ function startRating(id, opts = {}) {
     vec: { ...(mine ? mine.vec : place.profile) },
     bucket: mine ? mine.bucket : null,
     pool: [], ins: null, asked: 0, skips: 0, hintDismissed: false, result: null,
+    photos: opts.photos || [],
   });
   showScreen("rate");
   renderRate();
 }
 
-function startPicker() {
+function startPicker(opts = {}) {
   Object.assign(rateFlow, {
     step: "pick", place: null, result: null,
+    photos: opts.keepPhotos ? rateFlow.photos : [],
+    photoFirst: !!opts.photoFirst,
     origin: state.screen === "rate" ? rateFlow.origin : state.screen,
   });
   showScreen("rate");
@@ -100,7 +104,7 @@ function rateBack() {
     f.step = "choose"; f.ins = null; f.bucket = null;
     renderRate();
   } else if (f.step === "choose" && f.fromPick) {
-    startPicker();
+    startPicker({ keepPhotos: true });
   } else {
     closeRating();
   }
@@ -110,7 +114,7 @@ function rateBack() {
 function beginInsertion(bucket) {
   const f = rateFlow;
   f.bucket = bucket;
-  f.pool = Store.pools(f.place.category, f.vec, f.place.id)[bucket];
+  f.pool = Store.pools(f.place.categories, f.vec, f.place.id)[bucket];
   f.ins = Ranking.startInsertion(f.pool);
   f.asked = 0; f.skips = 0; f.hintDismissed = false;
   advance();
@@ -139,7 +143,7 @@ function finishInsertion() {
   const beforeScores = Store.scoresFor(Store.meId); // recompute() swaps in a fresh object, so this stays "before"
   const rowsBefore = Store.myRows();
   const oldSimilar = prev && prev.bucket !== f.bucket
-    ? Ranking.similarIds(rowsBefore, prev.bucket, f.place.category, prev.vec, id) : [];
+    ? Ranking.similarIds(rowsBefore, prev.bucket, f.place.categories, prev.vec, id) : [];
 
   const order = Store.myOrder(f.bucket).filter((x) => x !== id);
   const newOrder = Ranking.insertId(order, id, Ranking.insertionIndex(order, f.ins));
@@ -150,12 +154,21 @@ function finishInsertion() {
     Store.load().then(refreshAfterRatingChange);
   });
 
-  const similar = new Set(Ranking.similarIds(Store.myRows(), f.bucket, f.place.category, f.vec, id));
+  const similar = new Set(Ranking.similarIds(Store.myRows(), f.bucket, f.place.categories, f.vec, id));
   const rowsFor = (bucket, set, selfId) =>
     Store.myOrder(bucket).filter((x) => set.has(x) || x === selfId).map((x, i) => ({
       id: x, rank: i + 1, before: beforeScores[x] ? beforeScores[x].score : null, after: Store.my(x).score,
     }));
+  const photoCount = f.photos.length;
+  if (photoCount) {
+    const pending = f.photos.map((p) => p.dataUrl);
+    f.photos = [];
+    Store.addPhotos(id, pending)
+      .then(() => { if (state.detailId === id) renderMyPhotos(Store.byId(id)); })
+      .catch((e) => toast("Couldn't save photos: " + e.message));
+  }
   f.result = {
+    photoCount,
     info: Store.my(id),
     rows: rowsFor(f.bucket, similar, id),
     oldRows: oldSimilar.length ? { bucket: prev.bucket, rows: rowsFor(prev.bucket, new Set(oldSimilar), null) } : null,
@@ -202,46 +215,91 @@ function renderRate() {
 }
 
 // ---------- Pick a place ----------
+// Photos first: choose pictures from the library, then say which place they are from.
 function pickRowsHTML(query) {
   const q = query.trim().toLowerCase();
+  const withPhotos = rateFlow.photos.length > 0;
   const rows = RESTAURANTS.filter((r) => !q || (r.name + " " + r.cuisine.join(" ") + " " + r.neighborhood).toLowerCase().includes(q))
     .map((r) => ({ r, mine: Store.my(r.id) }))
-    .sort((a, b) => (a.mine ? 1 : 0) - (b.mine ? 1 : 0) || b.r.score - a.r.score);
+    // With photos in hand you probably just left the place, so nearest first.
+    .sort(withPhotos
+      ? (a, b) => distanceFor(a.r) - distanceFor(b.r)
+      : (a, b) => (a.mine ? 1 : 0) - (b.mine ? 1 : 0) || b.r.score - a.r.score);
   if (!rows.length) return `<div class="empty-state" style="padding:30px 0;">No places match.</div>`;
   return rows.map(({ r, mine }) => `
     <div class="pick-row" data-id="${r.id}">
       <img src="${r.image}" alt="" onerror="this.onerror=null;this.src=fallbackImage('${r.category}')" />
       <div class="pick-info">
         <div class="rest-name">${r.name}</div>
-        <div class="rest-meta">${"$".repeat(r.price)} · ${r.cuisine.join(", ")} · ${r.neighborhood}</div>
+        <div class="rest-meta">${withPhotos ? `${formatDistance(distanceFor(r))} · ` : ""}${"$".repeat(r.price)} · ${r.cuisine.join(", ")} · ${r.neighborhood}</div>
       </div>
       ${mine ? `<div class="pick-rated"><div class="score-badge sm ${getScoreColor(mine.score)}">${scoreText(mine.score)}</div></div>` : `<span class="pick-go">Rank</span>`}
     </div>`).join("");
 }
 
-function pickHTML() {
+function pickPhotosHTML() {
+  const ph = rateFlow.photos;
+  if (!ph.length) {
+    return `
+      <label class="photo-drop ${rateFlow.photoFirst ? "pulse" : ""}">
+        <input type="file" accept="image/*" multiple class="photo-input" />
+        <span class="photo-drop-icon">📷</span>
+        <span class="photo-drop-text"><b>Start from your photos</b><em>Pick pictures from your library, then choose the place</em></span>
+      </label>`;
+  }
   return `
-    <div class="rate-hint first">Where did you go? Pick a place to rank.</div>
+    <div class="rate-label" style="margin-top:2px;">${ph.length} ${ph.length === 1 ? "photo" : "photos"} ready</div>
+    <div class="photo-grid compact">${Photos.gridHTML(ph, "pending", { addTile: true })}</div>`;
+}
+
+function pickHTML() {
+  const has = rateFlow.photos.length > 0;
+  return `
+    <div id="pick-photos">${pickPhotosHTML()}</div>
+    <div class="rate-hint first" id="pick-hint">${has ? "Which place are these from? Nearest first." : "Where did you go? Pick a place to rank."}</div>
     <div class="search-bar" style="margin:12px 0;"><span data-icon="search"></span><input type="text" id="pick-input" placeholder="Search places you've been" autocomplete="off" /></div>
     <div id="pick-list">${pickRowsHTML("")}</div>`;
+}
+
+// Wires the file input and ✕ buttons inside `root`; calls `changed()` after the photo list changes.
+function wirePendingPhotos(root, changed) {
+  const input = root.querySelector(".photo-input");
+  if (input) input.addEventListener("change", async () => {
+    const added = await Photos.fromFiles(input.files);
+    if (added.length < input.files.length) toast("Some files weren't photos and were skipped");
+    rateFlow.photos.push(...added);
+    changed();
+  });
+  root.querySelectorAll(".photo-x[data-pending]").forEach((x) => x.addEventListener("click", () => {
+    rateFlow.photos = rateFlow.photos.filter((p) => p.key !== x.dataset.pending);
+    changed();
+  }));
 }
 
 function wirePick() {
   Icons.hydrate(document.getElementById("rate-body"));
   const list = document.getElementById("pick-list");
-  const wire = () => list.querySelectorAll(".pick-row").forEach((row) =>
-    row.addEventListener("click", () => startRating(Number(row.dataset.id), { fromPick: true, origin: rateFlow.origin })));
-  document.getElementById("pick-input").addEventListener("input", (e) => {
-    list.innerHTML = pickRowsHTML(e.target.value);
-    wire();
-  });
-  wire();
+  const input = document.getElementById("pick-input");
+  const wireRows = () => list.querySelectorAll(".pick-row").forEach((row) =>
+    row.addEventListener("click", () => startRating(Number(row.dataset.id), { fromPick: true, origin: rateFlow.origin, photos: rateFlow.photos })));
+  const refresh = () => {
+    const box = document.getElementById("pick-photos");
+    box.innerHTML = pickPhotosHTML();
+    wirePendingPhotos(box, refresh);
+    document.getElementById("pick-hint").textContent = rateFlow.photos.length
+      ? "Which place are these from? Nearest first." : "Where did you go? Pick a place to rank.";
+    list.innerHTML = pickRowsHTML(input.value);
+    wireRows();
+  };
+  wirePendingPhotos(document.getElementById("pick-photos"), refresh);
+  input.addEventListener("input", () => { list.innerHTML = pickRowsHTML(input.value); wireRows(); });
+  wireRows();
 }
 
 // ---------- Step 1: sliders + sentiment ----------
 function bucketButtonsHTML() {
   const f = rateFlow;
-  const pools = Store.pools(f.place.category, f.vec, f.place.id);
+  const pools = Store.pools(f.place.categories, f.vec, f.place.id);
   return Ranking.BUCKETS.map((b) => {
     const n = pools[b].length, taps = Ranking.estimateComparisons(n), meta = BUCKET_META[b];
     const sub = n === 0
@@ -259,7 +317,7 @@ function bucketButtonsHTML() {
 // "Close to: Found Kitchen 😍, Union Pizzeria 😍": which of your ranked places these sliders resemble.
 function similarLineHTML() {
   const f = rateFlow;
-  const pools = Store.pools(f.place.category, f.vec, f.place.id);
+  const pools = Store.pools(f.place.categories, f.vec, f.place.id);
   const items = Ranking.BUCKETS.flatMap((b) => pools[b].map((id) => ({ id, b })));
   if (!items.length) return `<span class="muted">Nothing you've ranked is close to this yet, so this will start its own neighbourhood.</span>`;
   const shown = items.slice(0, 3).map(({ id, b }) => `${Store.byId(id).name} ${BUCKET_META[b].emoji}`).join(", ");
@@ -285,6 +343,7 @@ function chooseHTML() {
   const mine = Store.my(r.id);
   return `
     ${placeMiniHTML(r)}
+    <div id="choose-photos">${choosePhotosHTML()}</div>
     ${mine ? `<div class="rate-current">Currently <b class="${getScoreColor(mine.score)}-text">${scoreText(mine.score)}</b> · ${Ranking.contextLine(mine)}</div>` : ""}
 
     <div class="rate-label">What's it like?</div>
@@ -305,6 +364,13 @@ function chooseHTML() {
     <div class="bucket-list" id="bucket-list">${bucketButtonsHTML()}</div>`;
 }
 
+function choosePhotosHTML() {
+  const ph = rateFlow.photos;
+  if (!ph.length) return "";
+  return `<div class="rate-photos"><div class="rate-label" style="margin-top:0;">${ph.length} ${ph.length === 1 ? "photo" : "photos"} will be added when you finish</div>
+    <div class="photo-grid compact">${Photos.gridHTML(ph, "pending")}</div></div>`;
+}
+
 function wireBuckets() {
   document.querySelectorAll(".bucket-btn").forEach((btn) =>
     btn.addEventListener("click", () => beginInsertion(btn.dataset.bucket)));
@@ -312,6 +378,12 @@ function wireBuckets() {
 
 function wireChoose() {
   Icons.hydrate(document.getElementById("rate-body"));
+  const refreshPhotos = () => {
+    const box = document.getElementById("choose-photos");
+    box.innerHTML = choosePhotosHTML();
+    wirePendingPhotos(box, refreshPhotos);
+  };
+  wirePendingPhotos(document.getElementById("choose-photos"), refreshPhotos);
   Sliders.wire(document.getElementById("rate-sliders"), (key, v) => {
     rateFlow.vec[key] = v;
     document.getElementById("more-summary").textContent = moreSummary();
@@ -415,6 +487,7 @@ function resultHTML() {
       <div class="result-name">${r.name}</div>
       <div class="result-context">${Ranking.contextLine(info)}</div>
     </div>
+    ${f.result.photoCount ? `<div class="result-photos">📷 ${f.result.photoCount} ${f.result.photoCount === 1 ? "photo" : "photos"} added to ${r.name}. You can delete them any time from the place's page.</div>` : ""}
     <div class="rate-label">Compared with similar places · ${BUCKET_SHORT[info.bucket]}</div>
     <div class="result-list">${resultRowsHTML(rows, r.id)}</div>
     ${rows.length > 1 ? `<div class="rate-hint">Other scores in this group shift slightly when a place is added.</div>` : ""}
@@ -476,7 +549,7 @@ function renderMyRating(r) {
 }
 
 document.getElementById("rate-back").addEventListener("click", rateBack);
-document.getElementById("lists-add-btn").addEventListener("click", startPicker);
+document.getElementById("lists-add-btn").addEventListener("click", () => startPicker());
 document.getElementById("reset-ratings").addEventListener("click", async () => {
   await Store.reset();
   refreshAfterRatingChange();
@@ -498,15 +571,18 @@ function myListItems() {
 function renderLists() {
   const container = document.getElementById("lists-content");
   const items = myListItems();
-  const cats = Object.keys(CATEGORY_SHORT).filter((c) => items.some((x) => x.category === c));
+  const cats = Object.keys(CATEGORY_SHORT).filter((c) => items.some((x) => x.r.categories.includes(c)));
   if (state.listCategory && !cats.includes(state.listCategory)) state.listCategory = null;
-  const shown = state.listCategory ? items.filter((x) => x.category === state.listCategory) : items;
-  const chips = [{ key: null, label: "All", count: items.length }, ...cats.map((c) => ({ key: c, label: CATEGORY_SHORT[c], count: items.filter((x) => x.category === c).length }))];
+  const shown = state.listCategory ? items.filter((x) => x.r.categories.includes(state.listCategory)) : items;
+  const chips = [{ key: null, label: "All", count: items.length }, ...cats.map((c) => ({ key: c, label: CATEGORY_SHORT[c], count: items.filter((x) => x.r.categories.includes(c)).length }))];
 
   container.innerHTML = `
     <div class="mylist-top">
       <div class="mylist-count">${items.length} ${items.length === 1 ? "place" : "places"} ranked</div>
-      <button class="btn-mini primary" id="mylist-rate">＋ Rank a place</button>
+      <div class="mylist-actions">
+        <button class="btn-mini" id="mylist-photos">📷 From photos</button>
+        <button class="btn-mini primary" id="mylist-rate">＋ Rank a place</button>
+      </div>
     </div>
     <div class="chip-scroll" id="list-chips">
       ${chips.map((c) => `<button class="chip ${state.listCategory === c.key ? "active" : ""}" data-cat="${c.key ?? ""}">${c.label}<span class="chip-count">${c.count}</span></button>`).join("")}
@@ -516,7 +592,8 @@ function renderLists() {
       ${shown.length ? shown.map((x, i) => myListRowHTML(x, i)).join("") : `<div class="empty-state" style="padding:40px 20px;">Nothing ranked yet.<br/>Tap “Rank a place” to start.</div>`}
     </div>`;
 
-  document.getElementById("mylist-rate").addEventListener("click", startPicker);
+  document.getElementById("mylist-rate").addEventListener("click", () => startPicker());
+  document.getElementById("mylist-photos").addEventListener("click", () => startPicker({ photoFirst: true }));
   container.querySelectorAll("#list-chips .chip").forEach((chip) =>
     chip.addEventListener("click", () => { state.listCategory = chip.dataset.cat || null; renderLists(); }));
   container.querySelectorAll(".mylist-row").forEach((row) => {

@@ -164,11 +164,20 @@
     return Math.round((lo + percentile(r, n, alpha) * (hi - lo)) * 10) / 10;
   }
 
+  // A place can be several things at once (a coffee shop that turns into a wine bar at night),
+  // so "same type" means "shares at least one type". A type is a string or a list of strings.
+  const typesOf = (x) => (Array.isArray(x) ? x : [x]);
+  const sharesType = (a, b) => {
+    const bs = typesOf(b);
+    return typesOf(a).some((t) => bs.includes(t));
+  };
+  const rowTypes = (x) => x.categories || x.category;
+
   // The places comparable to a vote, in list order. `rows` = one user's ratings
-  // [{ restaurantId, bucket, position, vec, category }].
+  // [{ restaurantId, bucket, position, vec, category, categories? }].
   function similarIds(rows, bucket, category, vec, excludeId, radius = SIMILARITY_RADIUS) {
     return rows
-      .filter((x) => x.bucket === bucket && x.category === category && x.restaurantId !== excludeId && distance(x.vec, vec) <= radius)
+      .filter((x) => x.bucket === bucket && sharesType(rowTypes(x), category) && x.restaurantId !== excludeId && distance(x.vec, vec) <= radius)
       .sort((a, b) => a.position - b.position)
       .map((x) => x.restaurantId);
   }
@@ -183,7 +192,7 @@
       list.forEach((x, i) => {
         let before = 0, others = 0;
         list.forEach((y, j) => {
-          if (i === j || y.category !== x.category || distance(x.vec, y.vec) > radius) return;
+          if (i === j || !sharesType(rowTypes(y), rowTypes(x)) || distance(x.vec, y.vec) > radius) return;
           others++;
           if (j < i) before++;
         });
@@ -283,7 +292,7 @@
 
   return {
     DIMS, DIM_KEYS, DIM_BY_KEY, CORE_KEYS, MORE_KEYS, dimsFor, OCCASIONS, OCCASIONS_BY_CATEGORY, occasionsFor, BANDS, BUCKETS, ALPHA, SIMILARITY_RADIUS, MIN_MATCH,
-    describe, distance, matchPct, percentile, scoreFor, similarIds, computeUserScores,
+    describe, distance, matchPct, percentile, scoreFor, similarIds, sharesType, computeUserScores,
     crowdProfile, generalScore, recScore,
     startInsertion, nextOpponent, answer, finalIndex, insertionIndex, estimateComparisons,
     insertId, removeId, contextLine,

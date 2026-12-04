@@ -61,6 +61,8 @@ const CATEGORY_META = {
   cafe: { label: "Cafés & Sweets", icon: "☕" },
 };
 
+const CATEGORY_ONE = { restaurant: "Restaurant", bar: "Bar", cafe: "Café" };
+
 // The keyword chips in Find by feel change their heading to words that fit the kind of place.
 const KEYWORD_SECTION = {
   all: { title: "Cuisine & keywords", hint: "" },

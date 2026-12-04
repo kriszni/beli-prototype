@@ -650,7 +650,7 @@ button:active { transform: scale(0.97); }
 .notes-chev { font-size: 20px; color: var(--muted); transition: transform 0.35s var(--ease); display: inline-flex; }
 .notes-chev.open { transform: rotate(180deg); }
 .notes-body { max-height: 0; overflow: hidden; opacity: 0; transition: max-height 0.4s var(--ease), opacity 0.3s var(--ease); }
-.notes-body.open { max-height: 120px; opacity: 1; }
+.notes-body.open { max-height: 900px; opacity: 1; }
 .add-notes-btn { width: 100%; height: 46px; border-radius: var(--r-md); border: 1.5px dashed #c7ced5; color: var(--ink-2); font-weight: 600; font-size: 14px; }
 .add-notes-btn:hover { background: var(--field); }
 
@@ -838,6 +838,9 @@ button:active { transform: scale(0.97); }
   transition: opacity 0.25s var(--ease), transform 0.35s var(--spring);
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+.toast.has-action.show { white-space: nowrap; pointer-events: auto; display: flex; align-items: center; gap: 14px; padding-right: 8px; }
+.toast-action { height: 28px; padding: 0 12px; border-radius: 14px; background: rgba(255,255,255,0.16); color: #9fe0c0; font-size: 13px; font-weight: 700; }
+.toast-action:hover { background: rgba(255,255,255,0.26); }
 
 /* ---------- Narrow viewports: drop the device frame ---------- */
 @media (max-width: 430px) {
@@ -850,3 +853,37 @@ button:active { transform: scale(0.97); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
+
+
+/* ---------- Photos ---------- */
+.count-pill:not(:empty) { margin-left: 6px; background: var(--field); color: var(--ink-2); border-radius: 10px; padding: 1px 8px; font-size: 12px; font-weight: 650; vertical-align: 2px; }
+.photo-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 4px 0 6px; }
+.photo-grid.compact { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.photo-tile { position: relative; aspect-ratio: 1; border-radius: 12px; overflow: hidden; background: var(--field); animation: pop-in 0.3s var(--spring) backwards; }
+.photo-tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* The delete button is a real, roomy tap target in the corner and never sits on the picture's centre. */
+.photo-x { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; border-radius: 50%; background: rgba(20,32,42,0.72); color: #fff; font-size: 12px; font-weight: 700; display: grid; place-items: center; }
+.photo-x:hover { background: rgba(200,80,63,0.95); }
+.photo-tile.add { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 1.5px dashed #c7ced5; background: transparent; color: var(--ink-2); font-size: 12px; font-weight: 650; cursor: pointer; }
+.photo-tile.add:hover, .photo-tile.add:focus-within { background: var(--field); }
+.photo-plus { font-size: 22px; line-height: 1; }
+.photo-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.photo-hint { font-size: 12.5px; color: var(--muted); line-height: 1.5; margin-top: 6px; }
+.photo-drop { display: flex; align-items: center; gap: 14px; padding: 14px 16px; margin: 4px 0 6px; border-radius: var(--r-lg); border: 1.5px dashed var(--teal-2); background: var(--teal-tint); cursor: pointer; position: relative; }
+.photo-drop:hover, .photo-drop:focus-within { background: #dbeaef; }
+.photo-drop.pulse { animation: drop-pulse 1.4s var(--ease) 2; }
+.photo-drop-icon { font-size: 28px; }
+.photo-drop-text { display: flex; flex-direction: column; gap: 2px; }
+.photo-drop-text b { font-size: 15px; color: var(--teal); }
+.photo-drop-text em { font-style: normal; font-size: 12.5px; color: var(--ink-2); }
+.rate-photos { margin: 2px 0 8px; }
+.result-photos { margin: 0 0 12px; padding: 10px 14px; border-radius: var(--r-md); background: var(--teal-tint); color: var(--teal); font-size: 13px; font-weight: 600; line-height: 1.45; }
+.mylist-actions { display: flex; gap: 8px; }
+@keyframes pop-in { from { opacity: 0; transform: scale(0.85); } }
+@keyframes drop-pulse { 50% { box-shadow: 0 0 0 6px rgba(43,90,115,0.18); } }
+@media (prefers-reduced-motion: reduce) { .photo-tile, .photo-drop.pulse { animation: none; } }
+
+.type-badge { display: inline-block; margin-left: 7px; padding: 1px 8px; border-radius: 9px; background: var(--teal-tint); color: var(--teal); font-size: 10.5px; font-weight: 700; letter-spacing: 0.01em; vertical-align: 2px; white-space: nowrap; }
+
+/* Invisible extra hit area so the delete button is easy to hit but still small to look at. */
+.photo-x::after { content: ""; position: absolute; inset: -8px; }

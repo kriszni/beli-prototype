@@ -254,6 +254,19 @@ test("occasions differ per category and only use real slider keys", () => {
     for (const o of Object.values(R.occasionsFor(c)))
       for (const [k, v] of Object.entries(o.targets)) { eq(R.DIM_KEYS.includes(k), true); eq(v >= 0 && v <= 1, true); }
 });
+test("a place with several types is comparable with any of them", () => {
+  const v = { formality: 0.5, price: 0.5, vibe: 0.5, sharing: 0.5, adventure: 0.5 };
+  const rows = [
+    { restaurantId: 1, bucket: "liked", position: 0, vec: v, category: "cafe", categories: ["cafe", "bar"] },
+    { restaurantId: 2, bucket: "liked", position: 1, vec: v, category: "restaurant", categories: ["restaurant"] },
+  ];
+  eq(R.similarIds(rows, "liked", ["bar"], v, 9), [1]);                  // a bar vote sees the café/bar
+  eq(R.similarIds(rows, "liked", ["restaurant", "cafe"], v, 9), [1, 2]);
+  eq(R.similarIds(rows, "liked", "restaurant", v, 9), [2]);             // plain strings still work
+  eq(R.sharesType(["cafe", "bar"], ["restaurant"]), false);
+  const s = R.computeUserScores(rows.map((x, i) => ({ ...x, categories: i === 1 ? ["restaurant", "bar"] : x.categories })));
+  eq(s[1].n, 2); // they share "bar", so they rank against each other
+});
 test("bakeries and coffee shops share a category, so they are comparable only when sliders are close", () => {
   const coffee = { formality: 0.6, price: 0.1, vibe: 0.2, sharing: 0.1, adventure: 0.3 };
   const bakery = { formality: 0.15, price: 0.1, vibe: 0.35, sharing: 0.88, adventure: 0.27 };

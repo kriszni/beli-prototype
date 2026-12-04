@@ -23,6 +23,14 @@ def check(name, cond, detail=""):
         fails.append(name)
 
 
+def png(w, h, rgb):
+    """A tiny valid PNG, so the photo flow has something to upload without any fixture files."""
+    import struct, zlib
+    raw = b"".join(b"\x00" + bytes(rgb) * w for _ in range(h))
+    chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
+
+
 def api(method, path, body=None):
     req = urllib.request.Request(BASE + path, method=method,
                                  data=json.dumps(body).encode() if body is not None else None,
@@ -110,10 +118,12 @@ with sync_playwright() as p:
     check("map/open: a strip of nearby places to tap", pg.locator("#mr-scroll .mr-card").count() == 14)
     pg.click('[data-qc="cafe"]'); pg.wait_for_timeout(500)
     cafes = pg.locator("#mr-scroll .mr-card").count()
-    check("map/quick: 'Cafés & sweets' chip filters the places", 0 < cafes <= 14 and pg.evaluate("mapResults().list.every(r => r.category === 'cafe')"), cafes)
-    pg.click('[data-qc="bar"]'); pg.wait_for_timeout(400)
-    check("map/quick: type chips are one-at-a-time", pg.evaluate("mapResults().list.every(r => r.category === 'bar')") and pg.evaluate("state.quick.on.has('cafe')") is False)
-    pg.click('[data-qc="bar"]'); pg.wait_for_timeout(300)
+    check("map/quick: 'Cafés & sweets' chip filters the places", cafes == pg.evaluate("RESTAURANTS.filter(r => r.categories.includes('cafe')).length") and pg.evaluate("mapResults().list.every(r => r.categories.includes('cafe'))"), cafes)
+    pg.click('[data-qc="restaurant"]'); pg.wait_for_timeout(400)
+    both = pg.evaluate("mapResults().list.every(r => r.categories.includes('cafe') || r.categories.includes('restaurant'))")
+    check("map/quick: type chips multi-select (Restaurants + Cafés = either)", both and pg.evaluate("state.quick.on.has('cafe') && state.quick.on.has('restaurant')")
+          and pg.evaluate("mapResults().total") > cafes)
+    pg.click('[data-qc="restaurant"]'); pg.click('[data-qc="cafe"]'); pg.wait_for_timeout(300)
     pg.click('[data-qc="cheap"]'); pg.wait_for_timeout(300); pg.click('[data-qc="coffee"]'); pg.wait_for_timeout(500)
     names = pg.locator("#mr-scroll .mr-name").all_inner_texts()
     check("map/quick: chips combine (cheap + coffee)", names and all(pg.evaluate("(n) => { const r = RESTAURANTS.find(x => x.name === n); return r.price === 1 && r.keywords.includes('Coffee'); }", n) for n in names), names)
@@ -191,10 +201,18 @@ with sync_playwright() as p:
     pg.click('.category-chip[data-key="bar"]'); pg.wait_for_timeout(400)
     check("search/bars: sliders re-labelled (dive -> upscale)", "Dive" in pg.inner_text('#vibe-sliders .slider-row[data-key="formality"]'))
     check("search/bars: keyword section is about drinks", pg.text_content("#cuisine-title") == "Drinks & style" and "Cocktails" in pg.inner_text("#cuisine-chips"))
-    pg.click('.category-chip[data-key="cafe"]'); pg.wait_for_timeout(400)
+    pg.click('.category-chip[data-key="bar"]'); pg.click('.category-chip[data-key="cafe"]'); pg.wait_for_timeout(400)   # bars off, cafés on
     check("search/cafés: one category holds coffee, tea, bakery and dessert",
           pg.evaluate("RESTAURANTS.filter(r => r.category === 'cafe').length") >= 12
           and pg.evaluate("RESTAURANTS.every(r => ['restaurant','bar','cafe'].includes(r.category))"))
+    # several type chips at once
+    pg.click('.category-chip[data-key="restaurant"]'); pg.wait_for_timeout(400)
+    both = pg.evaluate("state.categories.size === 2 && getFilteredResults().every(r => r.categories.includes('cafe') || r.categories.includes('restaurant'))")
+    n_both = pg.evaluate("getFilteredResults().length")
+    check("search/types: Restaurants + Cafés can be on together", both and n_both > pg.evaluate("RESTAURANTS.filter(r => r.categories.includes('cafe')).length"), n_both)
+    check("search/types: a place can be several things (café that is also a bar)",
+          pg.evaluate("RESTAURANTS.some(r => r.categories.length > 1 && r.categories[0] === 'cafe' && r.categories.includes('bar'))"))
+    pg.click('.category-chip[data-key="restaurant"]'); pg.wait_for_timeout(300)   # back to cafés only
     check("search/cafés: keyword chips are treats, not cuisines", pg.text_content("#cuisine-title") == "Coffee, tea & treats"
           and all(w in pg.inner_text("#cuisine-chips") for w in ("Coffee", "Tea", "Pastries", "Ice cream")))
     pg.click('#cuisine-chips .chip[data-family="Tea"]'); pg.wait_for_timeout(300)
@@ -253,10 +271,10 @@ with sync_playwright() as p:
     check("compare: shows a comparison with similar place", pg.locator(".compare-card").count() == 2)
     opp = pg.inner_text(".compare-card.existing .compare-name")
     similar_ok = pg.evaluate(f"""() => {{
-      const vec = rateFlow.vec, cat = Store.byId({target}).category;
+      const vec = rateFlow.vec, cats = Store.byId({target}).categories;
       const o = RESTAURANTS.find(r => r.name === {json.dumps(opp)});
       const m = Store.my(o.id);
-      return !!m && m.bucket === 'liked' && o.category === cat && Ranking.distance(m.vec, vec) <= Ranking.SIMILARITY_RADIUS; }}""")
+      return !!m && m.bucket === 'liked' && Ranking.sharesType(o.categories, cats) && Ranking.distance(m.vec, vec) <= Ranking.SIMILARITY_RADIUS; }}""")
     check("compare: opponent is liked, same type, within slider radius", similar_ok, opp)
     pg.click(".compare-card.new"); pg.wait_for_timeout(700)
     guard = 0
@@ -307,11 +325,51 @@ with sync_playwright() as p:
     if pair:
         check("lists: new order persisted", pg.evaluate(f"Store.my({pair[1]}).score >= Store.my({pair[0]}).score"))
 
+    # ---------- photos first, then pick the place; delete after confirming ----------
+    pg.click('.nav-btn[data-screen="lists"]'); pg.wait_for_timeout(400)
+    pg.click("#mylist-photos"); pg.wait_for_timeout(500)
+    check("photos: 'From photos' opens a picker with a photo drop zone", pg.locator(".photo-drop").is_visible())
+    files = [{"name": f"a{i}.png", "mimeType": "image/png", "buffer": png(60 + 20 * i, 40, (200 - 40 * i, 90, 60))} for i in range(3)]
+    pg.set_input_files(".photo-input", files); pg.wait_for_timeout(900)
+    check("photos: library photos appear as thumbnails", pg.evaluate("rateFlow.photos.length") == 3 and pg.locator("#pick-photos .photo-tile:not(.add)").count() == 3)
+    dists = pg.evaluate("[...document.querySelectorAll('.pick-row .rest-meta')].slice(0, 6).map(e => parseFloat(e.textContent))")
+    check("photos: with photos in hand the places are nearest first", dists == sorted(dists) and len(dists) == 6, dists)
+    pg.click("#pick-photos .photo-x >> nth=0"); pg.wait_for_timeout(300)
+    check("photos: a mis-selected photo can be removed before confirming", pg.evaluate("rateFlow.photos.length") == 2)
+    pid = pg.evaluate("RESTAURANTS.map(r => r.id).filter(id => !Store.my(id))[0]")
+    pg.click(f'.pick-row[data-id="{pid}"]'); pg.wait_for_timeout(500)
+    check("photos: they follow you into the rating step", pg.locator("#choose-photos .photo-tile").count() == 2)
+    pg.click('.bucket-btn[data-bucket="liked"]'); pg.wait_for_timeout(400)
+    for _ in range(12):
+        if pg.evaluate("rateFlow.step") != "compare": break
+        pg.click(".compare-card:not(.new)"); pg.wait_for_timeout(250)
+    pg.wait_for_timeout(1200)
+    check("photos: result says they were added", pg.evaluate("rateFlow.step") == "result" and "2 photos" in pg.inner_text(".result-photos"))
+    saved = [p for p in api("GET", "/api/bootstrap")["photos"] if p["restaurantId"] == pid]
+    check("photos: stored in the database against that place", len(saved) == 2, saved)
+    with urllib.request.urlopen(BASE + saved[0]["url"]) as r:
+        check("photos: served back as an image", r.headers["Content-Type"] == "image/jpeg" and len(r.read()) > 100)
+    pg.click("#rate-done"); pg.wait_for_timeout(400)
+    pg.evaluate(f"openDetail({pid})"); pg.wait_for_timeout(600)
+    check("photos: place page shows 'Your Photos' with both", pg.locator("#my-photos .photo-tile:not(.add)").count() == 2)
+    pg.evaluate("document.getElementById('notes-toggle').scrollIntoView()"); pg.wait_for_timeout(300)
+    pg.click("#my-photos .photo-x >> nth=0"); pg.wait_for_timeout(400)
+    check("photos: a photo can be deleted after the rating is confirmed", pg.locator("#my-photos .photo-tile:not(.add)").count() == 1)
+    check("photos: delete offers Undo", pg.locator(".toast-action").is_visible())
+    pg.click(".toast-action"); pg.wait_for_timeout(300)
+    check("photos: Undo brings it back", pg.locator("#my-photos .photo-tile:not(.add)").count() == 2)
+    pg.click("#my-photos .photo-x >> nth=0"); pg.wait_for_timeout(5600)
+    left = [p for p in api("GET", "/api/bootstrap")["photos"] if p["restaurantId"] == pid]
+    check("photos: after the undo window the delete reaches the database", len(left) == 1, left)
+    pg.set_input_files("#my-photos .photo-input", [files[0]]); pg.wait_for_timeout(900)
+    check("photos: more can be added later from the place page", pg.locator("#my-photos .photo-tile:not(.add)").count() == 2)
+    pg.click('.nav-btn[data-screen="profile"]'); pg.wait_for_timeout(300)
+
     # ---------- leaderboard + profile ----------
     pg.click('.nav-btn[data-screen="leaderboard"]'); pg.wait_for_timeout(500)
     check("leaderboard: 9 friends", pg.locator(".leader-row").count() == 9)
     pg.click('.nav-btn[data-screen="profile"]'); pg.wait_for_timeout(400)
-    check("profile: ranked count", pg.inner_text("#stat-ranked") == "6", pg.inner_text("#stat-ranked"))
+    check("profile: ranked count", pg.inner_text("#stat-ranked") == "7", pg.inner_text("#stat-ranked"))
     pg.click("#reset-ratings"); pg.wait_for_timeout(800)
     check("profile: reset restores the 5 starting ratings", pg.evaluate("Store.myCount()") == 5 and pg.inner_text("#stat-ranked") == "5")
     check("db: reset persisted", len([r for r in api("GET", "/api/bootstrap")["ratings"] if r["userId"] == 1]) == 5)

@@ -1,12 +1,138 @@
-# Beli Search & Ranking Redesign: Interactive Prototype
+# Redesigning Beli's discovery and ranking flow
 
-A clickable, phone-sized web prototype for a class project on **redesigning how Beli ranks and searches restaurants**. The screens that were not redesigned mirror the real Beli app (home feed, featured lists, bottom nav). The redesigned parts are driven by one idea: **describe a place with sliders instead of boxing it into fixed categories.**
+**Beli's ranking is its best idea. The path *to* a ranking (finding a place, trusting it, rating it) is where people get stuck.**
+This is a working prototype of five fixes to that path, each tied to a specific pain point I found in discovery.
 
-> Academic prototype, not affiliated with or endorsed by Beli. All scores, rankings, reviews, friends and hours are fabricated.
+<p align="center"><img src="assets/board-overview.png" alt="Four phones: map-first home, public ratings and comments, sliders then similar-only ranking, photos first" width="100%"></p>
 
-## Running it
+> Concept project, not affiliated with or endorsed by Beli. All scores, reviews, friends and hours are fabricated. Beli is a trademark of its owner.
 
-The app now has a real (local) database, so it needs its small server. Python 3 is all you need; there is nothing to install.
+---
+
+## The pain points, and what I changed
+
+<p align="center"><img src="assets/board-pain-solution.png" alt="Each pain point next to the design that fixes it" width="82%"></p>
+
+| # | Pain point (from discovery) | The fix | Where |
+|---|---|---|---|
+| 1 | Discovery is a list. *Where* things are is an afterthought. | A **map-centered "for you" home** with quick search | [§1](#1-discovery-starts-from-the-map-not-a-list) |
+| 2 | I can't see what the wider public thinks of a place. | **Public ratings and comments** under every restaurant | [§2](#2-see-what-everyone-thinks-not-just-friends) |
+| 3 | A place is forced into one category, and ranking unlike places is uncomparable. | **Multi-type places** and **similar-only comparisons** driven by sliders | [§3](#3-rating-friction-categories-and-comparing-unlike-things) |
+| 4 | Rating starts from a blank search, even though the photos are already on my phone. | **Photos first, then pick the place** | [§4a](#4-rating-friction-photos) |
+| 5 | A mis-selected photo can't be deleted once the rating is confirmed. | **Remove before, delete after, with Undo** | [§4b](#4-rating-friction-photos) |
+
+Every fix is implemented, not mocked up: the data lives in SQLite, scores are computed from real rows, and an end-to-end browser test drives each flow.
+
+---
+
+## 1. Discovery starts from the map, not a list
+
+**Pain point.** Beli's home is a feed. When I'm deciding where to eat *right now*, what I need to know is what's near me and open, and a feed doesn't answer that.
+
+**Design.** The home screen keeps Beli's familiar layout and adds a **Recs near you** map sheet with three resting positions, so it never takes over:
+
+<p align="center">
+<img src="screenshots/home.png" width="190" alt="Home with the map peeking up from the bottom">
+<img src="screenshots/home-map.png" width="190" alt="Map pulled up: pins, search box, quick chips and a strip of nearby places">
+<img src="screenshots/home-map-quick.png" width="190" alt="Cafés + open now chips applied: the map zooms to the matches">
+<img src="screenshots/home-map-hidden.png" width="190" alt="Map put away: just a handle above the nav">
+</p>
+
+- **Peek (default):** live pins and your location are visible without any tap, so the map is a *part of* the feed, not another tab.
+- **Open:** drag up, or tap. A search box, chips (*Open now, Top rated, Restaurants, Bars, Cafés & sweets, Cheap eats, Date night, Coffee, Late night, Groups…*) and a swipeable strip of cards. Chips combine, the map zooms to the matches, a pin selects its card, a card opens the place.
+- **Hidden:** drag down or tap the chevron, and the feed gets its space back. Nobody is forced to want a map.
+
+I first shipped the map pulled up with *no* way to search from it, and no way to put it away. Both were wrong, and both are fixed above.
+
+## 2. See what everyone thinks, not just friends
+
+**Pain point.** On a place's page you see friends' opinions. A place few of your friends have been to gives you almost nothing to go on.
+
+**Design.** Under every restaurant: **What Your Friends Think** (their ranking, from their actual ratings), then **What Other Beli Users Think**: score, comment and how long ago, from the public. Above them, **How diners describe it** shows the place on the same sliders you use to rate it, averaged over everyone's votes, so the public's read is both a number and a *shape*.
+
+<p align="center">
+<img src="screenshots/detail.png" width="200" alt="Restaurant page header">
+<img src="screenshots/detail-profile.png" width="200" alt="How diners describe it: five sliders with the crowd's average">
+<img src="screenshots/detail-reviews.png" width="200" alt="Friends' reviews, then other Beli users' ratings and comments">
+</p>
+
+A place's profile is the mean of all users' slider votes, blended with a small editorial prior (worth two votes) so one vote can't swing it. When you rate a place, its description moves, and the result screen shows it.
+
+## 3. Rating friction: categories and comparing unlike things
+
+**Pain points.**
+1. *Category.* A place gets one label. A coffee shop that turns into a wine bar at night is neither "café" nor "bar", and a filter can't find it as both.
+2. *Uncomparable.* Beli's ranking is head-to-head, which is great until it asks you to pick between a taqueria and a tasting menu. There's no right answer, so you stop trusting the rank.
+
+**Design, part one: places can be several things.** Type chips on search are **multi-select** (turn on *Restaurants + Cafés* and you get either), and places carry every type they are ("Café + Bar"). The same applies to the map's quick chips.
+
+<p align="center">
+<img src="screenshots/search-types.png" width="200" alt="Bars and Cafés selected together; results show 'Café + Restaurant' badges">
+<img src="screenshots/search-sliders.png" width="200" alt="Find by feel: occasion shortcuts and sliders worded for cafés">
+</p>
+
+**Design, part two: describe the place first, then compare only what's comparable.**
+
+<p align="center">
+<img src="screenshots/rate-sliders.png" width="200" alt="Three sliders with orange ticks for where other diners put the place">
+<img src="screenshots/rate-compare.png" width="200" alt="Head-to-head against a similar place, with 'Too different to compare'">
+<img src="screenshots/rate-result.png" width="200" alt="Result: score and '#1 of 2 similar places you liked'">
+</p>
+
+1. Before ranking, slide **Formality, Price and Atmosphere** (two more, optional, tucked under *More details*, so the common path stays three taps). An orange tick shows where *other diners* put the place, and sensible defaults mean most people only nudge a slider or two.
+2. While sliding, the sentiment buttons show how many **similar places you've ranked** and roughly how many taps it will take.
+3. You're only compared with places in the **same sentiment, sharing a type, and close on the sliders**. A **Too different to compare** button is always there as an escape hatch.
+4. A score is the place's position *among its similar neighbours*, inside the band its sentiment owns (liked 6.8–10, fine 3.4–6.7, didn't like 0–3.3). So the best taco counter and the best tasting menu can both be a 9.8, because they never compete.
+
+Scales are worded per type, using the same five numbers: a bar's *Formality* becomes **Setting, Dive ↔ Upscale lounge**; a café's becomes **Grab & go ↔ Sit & stay**, with Sweetness and Menu scales replacing "dining style".
+
+## 4. Rating friction: photos
+
+**Pain points.**
+- (a) *My photos are already in the Photos app.* Rating starts from a blank search and I have to find the place again.
+- (b) *Mis-selecting is easy, and permanent.* Photo grids are fiddly, a butt-tap picks the wrong one, and once the rating is confirmed the photo can't be deleted.
+
+**Design (a): photos first.** **Your Lists → From photos** (or *Rank a place → Start from your photos*) opens your library, then asks which place they're from, **nearest first**. The photos ride along through the sliders and comparisons and attach when you confirm.
+
+<p align="center">
+<img src="screenshots/photos-start.png" width="200" alt="Rank a place with a 'Start from your photos' drop zone">
+<img src="screenshots/photos-pick-place.png" width="200" alt="Three photos ready; places listed nearest first">
+<img src="screenshots/photos-delete.png" width="200" alt="Your Photos on a place page with ✕ on each photo and an Undo toast">
+</p>
+
+**Design (b): mistakes are cheap to fix.**
+- While choosing, every thumbnail has its own ✕.
+- After confirming, the place's page has **Your Photos** with an ✕ on each, forever. Deleting shows **Undo** for five seconds (the server delete is deferred until then), which is faster and less annoying than a "Are you sure?" dialog.
+- You can also add more photos to a place later.
+
+**What I could *not* fix in a prototype:** the mis-tap itself. In the real app the photo picker is an OS component whose tap targets I don't control. What a web prototype can show is the recovery path (above), and a larger invisible hit area on the ✕. I'd rather say that than pretend.
+
+---
+
+## Design decisions worth calling out
+
+- **Sliders never slow the common path.** Three sliders are required but pre-filled from the crowd; two more are optional. The goal is that rating stays *faster* than before, while giving the ranking something to compare on.
+- **Escape hatches everywhere.** *Too different to compare*, *Undo*, drop-the-map, ✕ on photos. Every new capability comes with a cheap way out.
+- **Scores are derived, never stored.** The database keeps raw facts (who rated what, in what order, with which slider values). Scores, neighbourhoods and crowd profiles are recomputed, so adding, removing or reordering a place correctly shifts its neighbours and nothing can drift out of sync.
+- **Honest about limits.** Photo mis-taps are an OS problem; the slider weights are hand-tuned for 56 places.
+
+## How I'd know it worked
+
+I haven't run this with users, so there are no results here. These are the measures I'd put on it:
+
+| Pain point | Signal |
+|---|---|
+| Map-centered home | Share of sessions that open the map; time from app open to opening a place page |
+| Public ratings and comments | Page-to-want-to-try / rank rate on places with few friend ratings |
+| Comparability | "Too different" taps per rating; ratings abandoned mid-comparison; re-ranks of the same place |
+| Multi-type | Searches with 2+ types; share of ratings on multi-type places |
+| Photos | Share of ratings started from photos; ratings with photos; photo delete and Undo rates |
+
+---
+
+## Try it
+
+Python 3 only, nothing to install.
 
 ```bash
 git clone https://github.com/kriszni/beli-prototype.git
@@ -14,187 +140,51 @@ cd beli-prototype
 python3 server.py
 ```
 
-Then open **http://localhost:8765** (best in a desktop browser at least ~900px tall; it renders in a phone frame).
+Open **http://localhost:8765** (best in a desktop browser at least ~900px tall; it renders in a phone frame).
 
-- The first run creates `db/beli.db` (SQLite) from the seed. Your ratings are saved there and survive reloads and restarts.
-- `python3 server.py --reset` rebuilds the database from the seed. The Profile tab also has a *Reset demo data* button.
-- `--port 9000` changes the port.
-- Opening `index.html` directly (`file://`) shows a message pointing you here, because the page talks to the server's JSON API.
-- You need an internet connection for the map tiles (OpenStreetMap), Leaflet and fonts (CDNs) and the photos (Unsplash). A missing photo falls back to a category icon.
+- The first run creates `db/beli.db` (SQLite) from the seed. Ratings and photos persist across reloads and restarts. An older database from a previous version is rebuilt automatically.
+- `python3 server.py --reset` rebuilds it; the Profile tab also has *Reset demo data*. `--port 9000` changes the port; `BELI_DB=/path/file.db` uses a different database file.
+- Needs internet for map tiles (OpenStreetMap), Leaflet, fonts and the place photos (Unsplash). Opening `index.html` directly shows a note to run the server.
+- To try the photo flow: **Your Lists → From photos** and pick any images from your computer (on a phone, this opens the Photos app).
 
-**No AWS (or any cloud) is needed.** The server is Python's standard library plus SQLite. You would only reach for AWS to host it publicly or let many people use one shared database (see *Going beyond the prototype*).
+## How it's built
 
-## What changed
-
-### 1. A smoother, Beli-style look
-
-<img src="screenshots/home.png" align="right" width="230" alt="Home screen mirroring Beli: wordmark, search pill, Recs Nearby / Trending / Friend recs chips, featured lists, feed">
-
-The old interface was boxy: hard edges, instant screen swaps, dropdowns that popped in. Everything is now soft and eased:
-
-- Beli's palette (teal wordmark and nav, white background, light gray controls), Inter plus DM Serif Display, bigger radii, soft shadows, ring-style score badges.
-- Screens fade and rise in; dropdowns, the location list and the *Find by feel* panel animate open; the map sheet glides on a spring-like curve; sliders have springy thumbs; list rows stagger in; images fade in; the score on the result screen counts up and pops; buttons press down.
-- `prefers-reduced-motion` turns all of it off.
-
-<br clear="right">
-
-### 2. Home mirrors Beli's feed, with a map you can open, quick-search, or put away
-
-<img src="screenshots/home-feed.png" align="right" width="190" alt="Home feed with a friend post">
-<img src="screenshots/home-map-hidden.png" align="right" width="190" alt="Map hidden: just the handle above the nav">
-<img src="screenshots/home-map-quick.png" align="right" width="190" alt="Map pulled up with search box, quick chips and a strip of matching places">
-
-The home screen is laid out like Beli's current one: **beli** wordmark with calendar / bell / menu, a search pill, chips (plus a teal **Find by feel**), **Featured lists** with "You've been to 2 of 5" progress, then **Your feed** (friend posts with like, comment, share and want-to-try). The bottom nav matches too: Feed, Your Lists, a round Search button, Leaderboard, Profile.
-
-The one deliberate difference is the map: a **Recs near you** sheet above the nav with three resting places.
-
-- **Peek (default):** about 40% of the screen, with live pins and your location in view.
-- **Open:** drag the handle up, tap the handle, or tap the map strip. The map fills the screen with **quick search**: a search box (name, cuisine, keyword, neighbourhood), chips (Open now, Top rated, Restaurants / Bars / Cafés & sweets, Cheap eats, Date night, Coffee, Dessert, Pizza, Cocktails, Late night, Groups, and Find by feel), and a swipeable strip of cards for the matching places. Chips combine, the map zooms to the matches, tapping a pin selects its card, and tapping a card opens the restaurant.
-- **Hidden:** drag the handle down, or tap the chevron in the sheet header. Only the handle stays above the nav and the feed reclaims the space. Tap the handle or chevron to bring it back. A quick flick moves to the next resting place.
-
-<br clear="right">
-
-### 3. Rank with sliders, not groups
-
-<img src="screenshots/rate-sliders.png" align="right" width="200" alt="Rating screen: three sliders with orange ticks showing where other diners put the place, and a collapsed 'More details' row">
-<img src="screenshots/rate-more-details.png" align="right" width="200" alt="The optional 'More details' section expanded, with two more sliders">
-
-Before you rank a place you describe it with **three sliders**: Formality, Price, Atmosphere. Two more (Dining style and Menu) are tucked under an optional **More details** row. They already have sensible defaults (what other diners say) and a one-line summary, so most people never need to open them. The orange tick on each slider marks where **other diners** put the place. While you slide, the three sentiment buttons update with how many **similar places** you have ranked, and a line shows which of your places these sliders resemble. Then you pick liked / fine / didn't like.
-
-The scales are worded for the kind of place (same five numbers underneath):
-
-| | Formality | Price | Atmosphere | *More: dining style* | *More: menu* |
-|---|---|---|---|---|---|
-| **Restaurants** | Grab & go ↔ Fine dining | $ ↔ $$$$ | Quiet ↔ Lively | Own plate ↔ Shared | Comfort ↔ Adventurous |
-| **Bars** | Setting: Dive ↔ Upscale lounge | $ ↔ $$$$ | Chill ↔ Loud & rowdy | Crowd size: Date-sized ↔ Big groups | Drinks: Classic pours ↔ Craft cocktails |
-| **Cafés & sweets** | Setting: Grab & go ↔ Sit & stay | $ ↔ $$$$ | Study-quiet ↔ Lively & social | Sweetness: Not sweet ↔ Dessert-y | Menu: Classics ↔ Specialty & creative |
-
-<br clear="right">
-
-### 4. You only compare against places that are close on the sliders
-
-<img src="screenshots/rate-compare.png" align="right" width="200" alt="Comparison screen: new place versus one similar place from your list">
-<img src="screenshots/rate-result.png" align="right" width="200" alt="Result: 8.8, '#1 of 2 similar places you liked', and the other scores that shifted">
-
-The comparison pool is your places that are in the same sentiment, the same type (restaurant, bar, café, bakery, dessert), and **within a radius of your sliders**. Distance is a weighted RMS across the five sliders (formality 1.0, price 0.9, dining style 0.7, atmosphere 0.6, menu 0.5), radius 0.2. Comparing uses binary insertion, so it takes about log₂(pool + 1) taps. **Too different to compare** drops an opponent; using it twice suggests adjusting the sliders.
-
-A place's score is its position **among its similar neighbours** inside the band owned by its sentiment (didn't like 0 to 3.3, fine 3.4 to 6.7, liked 6.8 to 10), shrunk toward the middle for small groups:
-
-```
-percentile = (n − r + 0.5 + α) / (n + 2α)          α = 1, r = rank among similar places, n = their count
-score      = band_lo + percentile × (band_hi − band_lo)
-```
-
-So the score still means *how good is it for what it is*: the best taco counter and the best tasting menu can both be about 9.8 because they never compete. Scores are always **derived**, never stored, so adding, removing or re-ordering a place (or changing its sliders) recomputes its neighbourhood, and the result screen shows which other scores shifted.
-
-<br clear="right">
-
-### 5. A restaurant's category is calculated from everyone's votes
-
-<img src="screenshots/detail-profile.png" align="right" width="230" alt="Restaurant page: 'How diners describe it' with five slider rows showing the crowd's average">
-
-Every rating you (or anyone) submit includes the five slider values. A restaurant's profile, shown on its page under **How diners describe it**, is the **average of all users' votes**, blended with a small editorial prior (worth two votes) so a place with one vote doesn't swing wildly. Your own vote shows as an orange dot. When you rate a place, its profile moves, and the result screen shows the updated description ("How 7 diners describe it now"). The same profile is what search matches against.
-
-<br clear="right">
-
-### 6. Search by feel
-
-<img src="screenshots/search-banner.png" align="right" width="200" alt="Search screen with the slim 'Find by feel' banner under the type chips">
-<img src="screenshots/search-sliders.png" align="right" width="200" alt="Find by feel open for cafés: Study session shortcut, Setting / Price / Atmosphere sliders">
-
-**Find by feel** is a slim banner right under the type chips (one glint and icon nudge on first view, then it stays quiet; it also shows "3 active" when you've set something). A teal chip on the home screen opens it too. It opens an animated panel with:
-
-- **Occasion shortcuts** that just set a few sliders, different for each type: Date night / Quick bite / Special occasion for restaurants, Cheap pints / Fancy cocktails / Big group night for bars, Study session / Quick coffee / Sweet treat for cafés.
-- **Three sliders** (Formality or Setting, Price, Atmosphere) and an optional **More filters** row with the other two. The labels follow the selected type chip.
-- **Keywords**, with a heading that fits the kind of place: *Cuisine* (Pizza, Italian, Burgers, Mexican, Asian, Hot pot & grill, BBQ, Breakfast…) for restaurants, *Drinks & style* (Cocktails, Beer, Wine, Sports bar, Dive bar…) for bars, and *Coffee, tea & treats* (Coffee, Tea, Matcha, Boba, Pastries, Donuts, Cookies, Ice cream, Cakes & desserts, Study spot…) for cafés. Select several to match any of them.
-
-Bakeries, dessert shops, coffee and tea places are **one category, "Cafés & Sweets"**, separated by keywords and by the Sweetness scale instead of by three separate chips. Only sliders you touch count (the rest read "Any"). Each result shows a **match %** against the crowd profile, results under 60% are hidden, and **Sort: Best match** appears.
-
-<br clear="right">
-
-<img src="screenshots/search-keywords.png" align="right" width="200" alt="Café keywords: Coffee, Tea, Pastries, Ice cream and a Sweetness slider">
-<img src="screenshots/search-bars.png" align="right" width="200" alt="Bars: Setting runs from Dive to Upscale lounge, with drink keywords">
-
-Left: café keywords and the Sweetness scale. Right: the same panel for bars (dive to upscale, noise level, drink words).
-
-<br clear="right">
-
-### 7. Restaurant page, laid out like Beli's
-
-<img src="screenshots/detail.png" align="right" width="200" alt="Restaurant page: photo header, name, score, round + / bookmark / send / directions buttons, friend row">
-<img src="screenshots/detail-info.png" align="right" width="200" alt="Details card with address, hours and a map">
-
-The page now follows Beli's restaurant screen instead of our earlier word-button layout:
-
-- A **photo header** with back and share buttons, then the name, cuisine · price · neighbourhood, open status and distance, and the score ring.
-- Beli's row of **round icon buttons**: a **+** to rank it (it becomes your score once you've ranked it; tap to re-rank), a **bookmark** for want-to-try (remembered in your browser and shared with the check on feed posts), **send**, and **directions**.
-- A **friend row** ("Diego and Theo ranked this" with avatars and your friends' score), your rating card, then our redesign's **How diners describe it** card, popular dishes, a **Details** card (address, hours, what it is) with a map, your notes, friends' reviews and other users' reviews.
-
-<br clear="right">
-
-### 8. Your Lists, drag to reorder, and the rest
-
-<img src="screenshots/lists.png" align="right" width="200" alt="Your Lists with scores and context lines like '#1 of 2 similar places you liked'">
-<img src="screenshots/featured-list.png" align="right" width="200" alt="Featured list with progress bar">
-
-- **Your Lists** ranks everything you've rated by score, with type filters and a context line ("#2 of 3 similar places you liked"). Drag a row onto a **similar** place to swap their order; other drops are refused, since they would not change any score.
-- **Restaurant page:** your rating card (edit sliders and re-rank, or remove), the crowd profile, popular dishes, notes, friends' reviews (from their real ratings in the database) and other users' reviews.
-- **Leaderboard** and **Profile** (stats, reset) are supporting screens.
-- Recommendation score for *Friend recs* / the Friends toggle: a shrunk mean of friends' scores, `(Σ score + 2 × prior) / (count + 2)`.
-
-<br clear="right">
-
-## Data and the database
-
-Start fresh: **you have only five ratings**; everything else is seeded as other people's data so crowd profiles and friend scores have something to average.
-
-`db/beli.db` (SQLite, created from `db/seed.py` + `db/restaurants.json`) stores only **raw facts**:
+Plain HTML/CSS/JS front end in a phone frame, a ~340-line standard-library Python server, and SQLite. No build step, no cloud.
 
 | Table | Holds |
 |---|---|
-| `users` | you, 9 friends (with a taste-match %), 12 community users |
-| `restaurants` | 56 places, their keywords, and their editorial prior for the five sliders |
-| `ratings` | one row per (user, restaurant): sentiment bucket, position in that user's bucket list, the five slider votes, note, time |
+| `users` | you, 9 friends, 12 community users |
+| `restaurants` | 56 places with their `categories` (a list), keywords and editorial slider prior |
+| `ratings` | (user, restaurant): sentiment bucket, list position, the five slider votes, note, time |
+| `photos` | your photos (resized in the browser, stored as blobs), tied to a place or still unassigned |
 | `feed_posts`, `featured_lists` | home-screen content |
 
-Scores, similar-place neighbourhoods, crowd profiles and the general score are **computed** in the browser (`js/store.js`, using the single tested implementation in `js/ranking.js`). `server.py` is a ~230-line standard-library JSON API (`GET /api/bootstrap`, `PUT /api/rating`, `DELETE /api/rating/<id>`, `PUT /api/order`, `POST /api/reset`) plus a static file server that never caches and does not expose `db/`.
-
-- 56 places in Evanston and Chicago (34 restaurants, 8 bars, 14 cafés & sweets). The first 40 are real public places with approximate coordinates; the rest (hot pot / grill places, plus extra cafés and bars so those sections have variety) are invented placeholders, apart from Chipotle.
-- Friends' and community ratings, votes, reviews, feed posts and hours are generated (deterministically) for the demo, not pulled from any real service.
-- Maps use [Leaflet](https://leafletjs.com/) with OpenStreetMap tiles. Distances are straight-line.
-
-## Project structure
+API: `GET /api/bootstrap`, `PUT /api/rating`, `DELETE /api/rating/<id>`, `PUT /api/order`, `POST /api/photo`, `POST /api/photos/attach`, `GET|DELETE /api/photo/<id>`, `POST /api/reset`.
 
 ```
 index.html               App shell: phone frame, screens, bottom nav
-css/styles.css           Design system and all motion
-server.py                Local server: static files + JSON API over SQLite
+css/styles.css           Design system and motion (respects prefers-reduced-motion)
+server.py                Static files + JSON API over SQLite
 db/seed.py               Schema + deterministic demo data (restaurants.json)
-js/ranking.js            Pure functions: similarity, scores, binary insertion, crowd profile, rec score
-js/store.js, js/api.js   Data layer: loads the DB, derives scores/profiles, saves ratings
-js/rating-flow.js        Sliders → sentiment → comparisons → result, and the Your Lists view
-js/app.js                Home, featured lists, slide-up map, search + Find by feel, detail, leaderboard
-js/ui.js, js/icons.js    Slider component, toast, count-up, inline SVG icons
-data/reference.js        Neighbourhoods, formatting helpers
-tests/ranking.test.html  46 unit tests for js/ranking.js (open in a browser)
-tests/e2e.py             End-to-end browser test (Playwright)
-screenshots/             Images in this README
+js/ranking.js            Pure functions: similarity, shared-type rule, scores, binary insertion, crowd profile
+js/store.js, js/api.js   Data layer: loads the DB, derives scores/profiles, saves ratings and photos
+js/rating-flow.js        Photos → place → sliders → sentiment → comparisons → result; Your Lists
+js/photos.js             Pick, resize and render photos
+js/app.js                Home + map sheet, search + Find by feel, place page
+assets/                  The two overview images (HTML source + PNG)
+tests/                   Unit tests (ranking.test.html) and end-to-end test (e2e.py)
 ```
+
+The data is fabricated: 56 places in Evanston and Chicago (the first 40 are real public places with approximate coordinates; the rest are invented placeholders), and friends', community ratings, reviews and hours are generated for the demo.
 
 ## Tests
 
-- **Unit tests:** open `tests/ranking.test.html` in a browser (no server needed). They cover similarity and match %, the score table, the insertion machine with skips, mapping into a full list, crowd profile and score shrinkage, and the recommendation score.
-- **End-to-end:** with the server running, `pip install playwright` and `python3 tests/e2e.py`. It drives the real UI in Chrome: home and the slide-up sheet, search sliders and cuisine filters, a full rating (sliders → similar pool → comparisons → result), persistence across reload, drag reorder, reset, and the `file://` message. It resets the database before and after.
+- **Unit** (47): open `tests/ranking.test.html` in a browser. Similarity, shared types, the score table, insertion with skips, crowd profile and shrinkage.
+- **End-to-end:** with the server running, `pip install playwright` and `python3 tests/e2e.py`. It drives the real UI: map states and quick search, multi-type filters, a full rating, the photo flow (pick, place, confirm, delete, undo, and that the delete reaches the database), persistence, drag reorder and reset. It resets the database before and after.
 
 ## Known limitations
 
-- Single local user; there are no accounts. For this prototype "you" is user 1 in the database.
-- Slider weights, the radius (0.2) and the 60% match cutoff are hand-tuned for a 56-place demo; a real product would tune them on data. With only a handful of ranked places, many new places have nothing similar to compare against (they then land mid-band with no comparisons, which is intended).
-- Keywords are derived from each place's cuisine and tags with simple pattern rules, and the five sliders were chosen for this demo; other dimensions (service speed, dietary options) would slot in the same way. Because a café's "Setting" and a restaurant's "Formality" share one number, searching across *All* types uses the restaurant wording.
-- Drag-to-reorder uses HTML5 drag and drop: mouse only, not touch.
-- "Add to List", comments, sharing and the notes/photo uploader are placeholders.
-- Distance and "nearby" use straight-line distance, not travel time.
-
-## Going beyond the prototype
-
-To let other people try it you could host `server.py` on something small (an EC2 or Lightsail instance, Fly.io, Render) and keep `db/beli.db` on its disk. To make it multi-user you would add accounts and move SQLite to Postgres (RDS), and move scoring server-side. None of that is needed to demo or grade the idea.
+- One local user, no accounts. Photo storage is local SQLite, fine for a demo, not for production.
+- Weights, the 0.2 similarity radius and the 60% match cutoff are hand-tuned for 56 places. With few ranked places, a new place often has nothing similar to compare against, and lands mid-band with no comparisons, which is intended.
+- With several types selected, slider wording follows the first selected type.
+- Drag-to-reorder is mouse only. Distance is straight-line.

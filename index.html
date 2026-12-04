@@ -3,7 +3,8 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Beli Prototype — Search Redesign</title>
+<link rel="icon" href="data:," />
+  <title>Beli Prototype — Search Redesign</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -251,11 +252,12 @@
 
         <div class="notes-section">
           <div class="notes-header" id="notes-toggle">
-            <div class="section-title" style="margin:0;">Your Notes &amp; Photos</div>
+            <div class="section-title" style="margin:0;">Your Photos <span class="count-pill" id="notes-count"></span></div>
             <span class="notes-chev" id="notes-chev" data-icon="chevdown"></span>
           </div>
           <div class="notes-body" id="notes-body">
-            <button class="add-notes-btn">＋ Add your notes and photos</button>
+            <div class="photo-grid" id="my-photos"></div>
+            <div class="photo-hint" id="my-photos-hint">Photos stay on this prototype's server. Tap ✕ on any photo to delete it, even after you've rated the place.</div>
           </div>
         </div>
 
@@ -302,6 +304,7 @@
 <script src="js/api.js"></script>
 <script src="js/store.js"></script>
 <script src="js/ui.js"></script>
+<script src="js/photos.js"></script>
 <script src="js/rating-flow.js"></script>
 <script src="js/app.js"></script>
 </body>

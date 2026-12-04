@@ -31,7 +31,11 @@ const Store = {
     this.featuredLists = data.featuredLists;
     RESTAURANTS = data.restaurants;
     this._byId = new Map(RESTAURANTS.map((r) => [r.id, r]));
-    this.rows = data.ratings.map((x) => ({ ...x, category: this._byId.get(x.restaurantId).category }));
+    this.photos = data.photos || [];
+    this.rows = data.ratings.map((x) => {
+      const r = this._byId.get(x.restaurantId);
+      return { ...x, category: r.category, categories: r.categories };
+    });
     this.recompute();
   },
 
@@ -97,7 +101,7 @@ const Store = {
   // Ids of my places that share a neighbourhood with this one (used to validate drag-reorder).
   isSimilarMine(aId, bId) {
     const a = this.my(aId), b = this.my(bId);
-    return !!(a && b && a.bucket === b.bucket && a.category === b.category && Ranking.distance(a.vec, b.vec) <= Ranking.SIMILARITY_RADIUS);
+    return !!(a && b && a.bucket === b.bucket && Ranking.sharesType(a.categories, b.categories) && Ranking.distance(a.vec, b.vec) <= Ranking.SIMILARITY_RADIUS);
   },
 
   // ---------- friends and community ----------
@@ -126,6 +130,30 @@ const Store = {
     return Ranking.recScore(this.friendRatingsFor(r.id), r.score);
   },
 
+  // ---------- photos ----------
+  photosFor(restaurantId) {
+    return this.photos.filter((p) => p.restaurantId === restaurantId);
+  },
+  // Upload photos (resized data URLs) and tie them to a place.
+  async addPhotos(restaurantId, dataUrls) {
+    for (const dataUrl of dataUrls) {
+      const saved = await api.post("/api/photo", { dataUrl, restaurantId });
+      this.photos.push({ id: saved.id, restaurantId, url: saved.url, createdAt: Math.floor(Date.now() / 1000) });
+    }
+  },
+  // Deleting works any time, including after a rating was confirmed. The photo disappears at
+  // once; the server delete waits a few seconds so the toast's Undo can still bring it back.
+  removePhotoWithUndo(id, onChange, grace = 5000) {
+    const photo = this.photos.find((p) => p.id === id);
+    if (!photo) return null;
+    this.photos = this.photos.filter((p) => p.id !== id);
+    const timer = setTimeout(() => api.del(`/api/photo/${id}`).catch(() => {}), grace);
+    onChange();
+    return {
+      undo: () => { clearTimeout(timer); this.photos.push(photo); this.photos.sort((a, b) => a.id - b.id); onChange(); },
+    };
+  },
+
   // ---------- writes ----------
   // Rate or re-rate a place. `order` = the new full list for `bucket`, including the place.
   async saveRating(restaurantId, bucket, vec, order) {
@@ -135,7 +163,7 @@ const Store = {
     this.rows = this.rows.filter((x) => !(x.userId === this.meId && x.restaurantId === restaurantId));
     this.rows.push({
       userId: this.meId, restaurantId, bucket, position: order.indexOf(restaurantId), vec: { ...vec }, note,
-      createdAt: Math.floor(Date.now() / 1000), category: this.byId(restaurantId).category,
+      createdAt: Math.floor(Date.now() / 1000), category: this.byId(restaurantId).category, categories: this.byId(restaurantId).categories,
     });
     this._applyOrder(bucket, order);
     if (oldBucket && oldBucket !== bucket) this._applyOrder(oldBucket, this.myOrder(oldBucket));
