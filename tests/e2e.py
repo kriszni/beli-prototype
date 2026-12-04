@@ -58,6 +58,16 @@ with sync_playwright() as p:
         "RESTAURANTS.every(r => Ranking.DIM_KEYS.every(k => r.profile[k] >= 0 && r.profile[k] <= 1))"))
     check("every restaurant has votes from other people", pg.evaluate("RESTAURANTS.every(r => r.votes >= 3)"))
 
+    # ---------- fake data reads sensibly: a comment's tone matches the rating it came with ----------
+    import os
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "db"))
+    import seed as _seed
+    boot = api("GET", "/api/bootstrap")
+    clash = [x for x in boot["ratings"] for k, notes in _seed.COMMUNITY_NOTES.items() if x["note"] in notes and k != x["bucket"]]
+    check("data: community comments match the sentiment of their rating", not clash, clash[:2])
+    check("data: friends' recommendation notes sit on liked ratings",
+          all(x["bucket"] == "liked" for x in boot["ratings"] if x["note"] and x["userId"] in range(2, 11) and x["note"] not in sum(_seed.COMMUNITY_NOTES.values(), [])))
+
     # ---------- home mirrors Beli ----------
     check("home: wordmark, search, 3 chips", pg.locator(".wordmark").first.inner_text() == "beli"
           and pg.locator("#home-search").count() == 1 and pg.locator(".chip-row .pill").count() == 4)
@@ -281,6 +291,7 @@ with sync_playwright() as p:
     while pg.locator(".compare-card").count() == 2 and guard < 6:
         pg.click(".compare-card.new"); pg.wait_for_timeout(700); guard += 1
     check("result: reached the result screen", pg.locator(".result-hero").count() == 1)
+    pg.wait_for_timeout(1000)   # the number counts up for ~0.7s
     score = float(pg.inner_text("#result-num"))
     check("result: preferred over everything similar, so top of the liked band", score >= 8.0, score)
     check("result: you now have 6 ranked", pg.evaluate("Store.myCount()") == 6)
@@ -292,7 +303,7 @@ with sync_playwright() as p:
     check("db: new rating persisted server-side", len(mine_rows) == 6 and any(r["restaurantId"] == target for r in mine_rows), len(mine_rows))
     pg.reload(); pg.wait_for_selector("#boot", state="detached", timeout=8000)
     check("db: still 6 ranked after reload", pg.evaluate("Store.myCount()") == 6)
-    check("db: score survives reload", pg.evaluate(f"Store.my({target}).score") == score)
+    check("db: score survives reload", pg.evaluate(f"Store.my({target}).score") == score, (pg.evaluate(f"Store.my({target}).score"), score))
 
     # ---------- too different ----------
     pg.evaluate(f"startRating({target + 0})"); pg.wait_for_timeout(300)

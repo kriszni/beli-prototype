@@ -967,6 +967,13 @@ function getDishPhotos(r) {
   return Array.from(new Set([r.image, ...sameFamily, ...sameCategory])).slice(0, 5);
 }
 
+// Photos on a friend's review: only for places they liked, and only this place's own photo plus
+// look-alikes from the same cuisine (never a beer shot on a bakery's page).
+function getReviewPhotos(r) {
+  const shares = (x) => x.keywords.some((k) => r.keywords.includes(k));
+  return Array.from(new Set([r.image, ...RESTAURANTS.filter((x) => x.id !== r.id && shares(x)).map((x) => x.image)])).slice(0, 4);
+}
+
 function renderDishes(r) {
   document.getElementById("detail-dishes").innerHTML = getDishPhotos(r)
     .map((src) => `<img class="dish-photo" src="${src}" alt="Dish at ${r.name}" onerror="this.onerror=null;this.src=fallbackImage('${r.category}')" />`).join("");
@@ -1010,10 +1017,11 @@ function renderFriendReviews(r) {
     el.innerHTML = `<div class="empty-state" style="padding:24px 0;">No friends have ranked this yet.</div>`;
     return;
   }
-  const dishPhotos = getDishPhotos(r);
+  const reviewPhotos = getReviewPhotos(r);
   el.innerHTML = friends.map((f, i) => {
     const seed = seedFromString(r.name + f.name);
-    const photos = [0, 1, 2, 3].map((k) => dishPhotos[(i + k) % dishPhotos.length]).filter(Boolean);
+    // Photos only on positive reviews, and a different slice for each friend.
+    const photos = f.score >= 6.8 ? [0, 1, 2].map((k) => reviewPhotos[(i + k) % reviewPhotos.length]).filter((p, k, arr) => arr.indexOf(p) === k) : [];
     const grid = photos.length
       ? `<div class="review-photo-grid">${photos.map((p, pi) => `<div class="photo-cell"><img src="${p}" alt="" onerror="this.onerror=null;this.src=fallbackImage('${r.category}')" />${pi === photos.length - 1 && photos.length > 2 ? `<div class="photo-more-overlay">+${1 + (seed % 3)}</div>` : ""}</div>`).join("")}</div>` : "";
     return `

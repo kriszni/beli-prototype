@@ -76,14 +76,26 @@ COMMUNITY = [
     ("Sydney Marsh", "@sydcravings"), ("Devon Park", "@devondines"), ("Harper Lin", "@harpereats312"),
     ("Quinn Ahmadi", "@quinnnoms"), ("Avery Stone", "@averyate"), ("Rowan Diaz", "@rowandines"),
 ]
-COMMUNITY_NOTES = [
-    "Solid pick, would come back with a group.", "A little overhyped but still enjoyed it.",
-    "Service was slow but the food made up for it.", "Great value for the price, no complaints.",
-    "One of my new go-tos in the area.", "Good but not life-changing, worth one visit.",
-    "Loved the vibe, will be back for a special occasion.", "Portions were smaller than I expected for the price.",
-    "Exactly what I wanted, hit the spot.", "Perfect for a weeknight, easy to get a table.",
-    "Better than I expected going in.", "Solid, but there are better options nearby.",
-]
+# Community comments are chosen to match the sentiment the rating ended up in, so a 1.7 never
+# says "one of my new go-tos".
+COMMUNITY_NOTES = {
+    "liked": [
+        "Solid pick, would come back with a group.", "Great value for the price, no complaints.",
+        "One of my new go-tos in the area.", "Loved the vibe, will be back for a special occasion.",
+        "Exactly what I wanted, hit the spot.", "Perfect for a weeknight, easy to get a table.",
+        "Better than I expected going in.", "Friendly service and the food came out fast.",
+    ],
+    "fine": [
+        "Good but not life-changing, worth one visit.", "A little overhyped but still enjoyed it.",
+        "Service was slow but the food made up for it.", "Solid, but there are better options nearby.",
+        "Fine for a quick bite, nothing special.", "Portions were smaller than I expected for the price.",
+    ],
+    "disliked": [
+        "Long wait and the food didn't live up to it.", "Overpriced for what it was, I won't be back.",
+        "Service was slow and our order came out wrong.", "Underwhelming, there are better places nearby.",
+        "Too loud and the food was just okay.",
+    ],
+}
 DISHES = {
     1: "seasonal pasta", 3: "tonkotsu ramen", 4: "sausage deep dish", 6: "margherita pizza",
     11: "oat milk latte", 16: "patatas bravas", 17: "double cheeseburger", 19: "sourdough loaf",
@@ -308,15 +320,17 @@ def reset(path):
     # ---- ratings ----
     pending = {}   # user_id -> {restaurant_id: dict(score, note, created)}
 
-    def add(uid, rid, note="", minutes_ago=None):
+    def add(uid, rid, note="", minutes_ago=None, liked=False, auto_note=False):
         s = by_id[rid]["score"] + rng.gauss(0, 0.5)
+        if liked:
+            s = max(s, 7.4)   # a friend who left a recommendation note liked the place
         created = now - 60 * (minutes_ago if minutes_ago is not None else rng.randint(60, 60 * 24 * 40))
-        pending.setdefault(uid, {})[rid] = {"s": s, "note": note, "created": created}
+        pending.setdefault(uid, {})[rid] = {"s": s, "note": note, "created": created, "auto": auto_note}
 
     # Friends: the places they already recommended (with their notes), plus a few more.
     for r in restaurants:
         for rec in r["friendRecs"]:
-            add(friend_ids[rec["name"]], r["id"], rec["note"])
+            add(friend_ids[rec["name"]], r["id"], rec["note"], liked=True)
     for name, uid in friend_ids.items():
         have = set(pending.get(uid, {}))
         extras = [r["id"] for r in restaurants if r["id"] not in have]
@@ -327,7 +341,7 @@ def reset(path):
     # Community: every restaurant gets at least three raters, and a few get more.
     for r in restaurants:
         for uid in rng.sample(community_ids, 3 + (1 if rng.random() < 0.3 else 0)):
-            add(uid, r["id"], rng.choice(COMMUNITY_NOTES))
+            add(uid, r["id"], auto_note=True)
 
     # Me: only a handful, with one similar pair (Found + Union) so comparisons show up early.
     pending[ME["id"]] = {}
@@ -350,6 +364,8 @@ def reset(path):
         for bucket, lst in groups.items():
             lst.sort(key=lambda x: -x[1]["s"])
             for pos, (rid, it) in enumerate(lst):
+                if it["auto"]:
+                    it["note"] = rng.choice(COMMUNITY_NOTES[bucket])
                 conn.execute(
                     "INSERT INTO ratings VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                     (uid, rid, bucket, pos, *noisy(base[rid], rng), it["note"], it["created"]),
