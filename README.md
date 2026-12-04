@@ -150,8 +150,8 @@ I haven't tested this with real users, so there are no results here. These are t
 You only need Python 3. There's nothing to install.
 
 ```bash
-git clone https://github.com/kriszni/beli-prototype.git
-cd beli-prototype
+git clone https://github.com/kriszni/beli-redesign.git
+cd beli-redesign
 python3 server.py
 ```
 
